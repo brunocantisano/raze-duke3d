@@ -43,6 +43,8 @@ jobs:
 
     - name: Git describe
       id: ghd
+      # Este fork não tem as tags de versão do Raze; sem elas o passo falha.
+      continue-on-error: true
       uses: proudust/gh-describe@v2
 
     - name: Configure
@@ -53,7 +55,7 @@ jobs:
     - name: Build
       shell: bash
       run: |
-        export GIT_DESCRIBE="${{ steps.ghd.outputs.describe }}"
+        export GIT_DESCRIBE="${{ steps.ghd.outputs.describe || format('raze-duke3d-{0}', github.sha) }}"
         export MAKEFLAGS=--keep-going
         cmake --build build --config ${{ matrix.config.build_type }} --parallel 3
 
