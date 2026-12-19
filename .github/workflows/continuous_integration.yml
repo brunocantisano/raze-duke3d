@@ -1,6 +1,12 @@
 name: Continuous Integration
 
-on: [push, pull_request]
+# Este fork compila apenas para Windows (Release) para economizar minutos do
+# GitHub Actions em repositório privado. Para ver a matriz completa, consulte o
+# workflow original em https://github.com/ZDoom/Raze.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -12,45 +18,6 @@ jobs:
         config:
         - name: Visual Studio 2022
           os: windows-2022
-          build_type: Release
-
-        - name: Visual Studio 2022
-          os: windows-2022
-          build_type: Debug
-
-        - name: macOS
-          os: macos-14
-          deps_cmdline: brew install libvpx
-          build_type: Release
-
-        - name: macOS
-          os: macos-14
-          extra_options: -G Xcode -DDYN_OPENAL=OFF
-          deps_cmdline: brew install libvpx
-          build_type: Debug
-
-        - name: Linux GCC 9
-          os: ubuntu-22.04
-          extra_options: -DCMAKE_C_COMPILER=gcc-9 -DCMAKE_CXX_COMPILER=g++-9
-          deps_cmdline: sudo apt update && sudo apt install libsdl2-dev libvpx-dev libgtk2.0-dev libwebp-dev
-          build_type: RelWithDebInfo
-
-        - name: Linux GCC 12
-          os: ubuntu-22.04
-          extra_options: -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
-          deps_cmdline: sudo apt update && sudo apt install libsdl2-dev libvpx-dev libgtk-3-dev libwebp-dev
-          build_type: MinSizeRel
-
-        - name: Linux Clang 11
-          os: ubuntu-22.04
-          extra_options: -DCMAKE_C_COMPILER=clang-11 -DCMAKE_CXX_COMPILER=clang++-11 -DDYN_OPENAL=OFF
-          deps_cmdline: sudo apt update && sudo apt install clang-11 libsdl2-dev libvpx-dev libopenal-dev libwebp-dev
-          build_type: Debug
-
-        - name: Linux Clang 15
-          os: ubuntu-22.04
-          extra_options: -DCMAKE_C_COMPILER=clang-15 -DCMAKE_CXX_COMPILER=clang++-15
-          deps_cmdline: sudo apt update && sudo apt install clang-15 libsdl2-dev libvpx-dev libwebp-dev
           build_type: Release
 
     steps:
