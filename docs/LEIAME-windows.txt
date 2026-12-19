@@ -1,0 +1,22 @@
+Raze Duke3D (fork de https://github.com/ZDoom/Raze) - Windows x64
+=================================================================
+
+1. Extraia este zip numa pasta (ex.: C:\Jogos\raze-duke3d).
+
+2. Dados do jogo: o Raze NAO inclui os dados do Duke Nukem 3D.
+   - Se voce tem o jogo na Steam ou GOG instalado, o Raze o encontra sozinho.
+   - Senao, copie o DUKE3D.GRP do seu jogo para esta mesma pasta.
+   - A versao shareware (episodio 1) tambem funciona, mas nao abre mapas proprios.
+
+3. Execute raze.exe e escolha Duke Nukem 3D na lista.
+
+Jogar um mapa proprio (.map feito no Build):
+   - Arraste o arquivo .map para cima do raze.exe, ou
+   - Rode no Prompt:  raze.exe -map C:\caminho\meumapa.map
+   - Se o mapa usar arte/sons extras (.art, .grp, .con), coloque-os junto e use
+     tambem:  raze.exe -file pasta_dos_extras -map meumapa.map
+
+Se o Windows SmartScreen avisar, clique em "Mais informacoes" > "Executar assim mesmo"
+(o executavel nao e assinado digitalmente).
+
+Licenca: GPL (codigo). OpenAL Soft (OpenAL32.dll) e LGPL.

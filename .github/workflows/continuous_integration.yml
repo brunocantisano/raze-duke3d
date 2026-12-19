@@ -12,6 +12,8 @@ jobs:
   build:
     name: ${{ matrix.config.name }} | ${{ matrix.config.build_type }}
     runs-on: ${{ matrix.config.os }}
+    permissions:
+      contents: write  # necessário para publicar o Release
     strategy:
       fail-fast: false
       matrix:
@@ -65,8 +67,15 @@ jobs:
       run: |
         cd build
         mkdir package
+        OPENAL_VERSION=1.24.3
         if [[ "${{ runner.os }}" == 'Windows' ]]; then
           cp ${{ matrix.config.build_type }}/raze.exe ${{ matrix.config.build_type }}/*.pk3 package
+          cp -r ${{ matrix.config.build_type }}/soundfonts package/ || true
+          # OpenAL Soft: o Raze carrega o OpenAL32.dll em tempo de execução para o som.
+          curl -sSfL -o openal.zip "https://github.com/kcat/openal-soft/releases/download/${OPENAL_VERSION}/openal-soft-${OPENAL_VERSION}-bin.zip"
+          7z x -oopenal openal.zip > /dev/null
+          cp openal/openal-soft-${OPENAL_VERSION}-bin/bin/Win64/soft_oal.dll package/OpenAL32.dll
+          cp ../docs/LEIAME-windows.txt package/LEIAME.txt
         elif [[ "${{ runner.os }}" == 'macOS' ]]; then
           cp -r raze.app package
         elif [[ "${{ runner.os }}" == 'Linux' ]]; then
@@ -79,6 +88,24 @@ jobs:
       with:
         path: build/package
         name: ${{ matrix.config.name }} ${{ matrix.config.build_type }}
+
+    - name: Publish Release
+      # Cada build do master vira um Release no GitHub com o zip para Windows.
+      if: runner.os == 'Windows' && github.ref == 'refs/heads/master'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        cd build/package
+        7z a ../raze-duke3d-windows-x64.zip . > /dev/null
+        cd ..
+        tag="build-${{ github.run_number }}"
+        gh release create "$tag" raze-duke3d-windows-x64.zip \
+          --repo "${{ github.repository }}" \
+          --target "${{ github.sha }}" \
+          --title "Raze Duke3D - build ${{ github.run_number }}" \
+          --notes "Build automático do commit ${{ github.sha }}. Baixe o zip, extraia e leia o LEIAME.txt." \
+          --latest
 
     - name: List Build Directory
       if: always()
