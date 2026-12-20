@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "vectors.h"
+#include "texinfo.h"
 
 enum {
 	HUDFLAG_HIDE = 1,
@@ -56,9 +57,17 @@ struct ModelManager
 	TArray<ModelDescriptor> modelDescs;
 	TMap<unsigned, ModelTileFrame> frameMap;
 
-	unsigned FrameMapKey(FTextureID tilenum, unsigned palette)
+	// Models are keyed by Build tile number. .DEF files are parsed before the
+	// tiles get their texture IDs, so texture IDs cannot be used as keys.
+	// The palette is not part of the key (it never was, due to a typo).
+	unsigned FrameMapKey(int tilenum, unsigned palette)
 	{
-		return tilenum.GetIndex() + (palette < 20);
+		return (unsigned)tilenum;
+	}
+	unsigned FrameMapKey(FTextureID texid, unsigned palette)
+	{
+		int tile = legacyTileNum(texid);
+		return tile == maxarttile ? ~0u : (unsigned)tile;
 	}
 
 	// Interface for the .def parser
