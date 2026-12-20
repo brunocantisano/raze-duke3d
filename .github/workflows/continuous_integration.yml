@@ -5,7 +5,13 @@ name: Continuous Integration
 # workflow original em https://github.com/ZDoom/Raze.
 on:
   push:
+    paths-ignore:
+      - 'original-2003/**'
+      - '.github/workflows/original-2003.yml'
   pull_request:
+    paths-ignore:
+      - 'original-2003/**'
+      - '.github/workflows/original-2003.yml'
   workflow_dispatch:
 
 jobs:

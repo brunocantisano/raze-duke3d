@@ -1,0 +1,79 @@
+player.c(67): Warning! W131: No prototype found for function 'krand'
+player.c(118): Warning! W131: No prototype found for function 'klabs'
+player.c(126): Warning! W131: No prototype found for function 'updatesector'
+player.c(146): Warning! W131: No prototype found for function 'hitscan'
+player.c(151): Warning! W131: No prototype found for function 'FindDistance2D'
+player.c(276): Warning! W131: No prototype found for function 'mulscale'
+player.c(280): Warning! W131: No prototype found for function 'scale'
+player.c(284): Warning! W131: No prototype found for function 'cansee'
+player.c(368): Warning! W131: No prototype found for function 'getangle'
+player.c(420): Warning! W131: No prototype found for function 'setsprite'
+player.c(1125): Warning! W131: No prototype found for function 'rotatesprite'
+player.c(1659): Warning! W131: No prototype found for function 'sgn'
+player.c(1812): Warning! W135: Shift amount too large
+player.c(1815): Warning! W135: Shift amount too large
+player.c(1832): Warning! W134: Shift amount negative
+player.c(1833): Warning! W134: Shift amount negative
+player.c(1834): Warning! W134: Shift amount negative
+player.c(1835): Warning! W134: Shift amount negative
+player.c(1836): Warning! W134: Shift amount negative
+player.c(1837): Warning! W134: Shift amount negative
+player.c(1838): Warning! W134: Shift amount negative
+player.c(1839): Warning! W134: Shift amount negative
+player.c(1842): Warning! W134: Shift amount negative
+player.c(1844): Warning! W134: Shift amount negative
+player.c(1846): Warning! W134: Shift amount negative
+player.c(1848): Warning! W134: Shift amount negative
+player.c(1850): Warning! W134: Shift amount negative
+player.c(1852): Warning! W134: Shift amount negative
+player.c(1855): Warning! W135: Shift amount too large
+player.c(1857): Warning! W135: Shift amount too large
+player.c(1861): Warning! W134: Shift amount negative
+player.c(1863): Warning! W134: Shift amount negative
+player.c(1865): Warning! W134: Shift amount negative
+player.c(1867): Warning! W134: Shift amount negative
+player.c(1872): Warning! W135: Shift amount too large
+player.c(1873): Warning! W134: Shift amount negative
+player.c(1874): Warning! W134: Shift amount negative
+player.c(1875): Warning! W135: Shift amount too large
+player.c(1876): Warning! W135: Shift amount too large
+player.c(1877): Warning! W135: Shift amount too large
+player.c(1878): Warning! W135: Shift amount too large
+player.c(1879): Warning! W134: Shift amount negative
+player.c(1881): Warning! W135: Shift amount too large
+player.c(1883): Warning! W135: Shift amount too large
+player.c(1884): Warning! W135: Shift amount too large
+player.c(1886): Warning! W134: Shift amount negative
+player.c(1887): Warning! W135: Shift amount too large
+player.c(1888): Warning! W134: Shift amount negative
+player.c(1889): Warning! W134: Shift amount negative
+player.c(1892): Warning! W134: Shift amount negative
+player.c(1898): Warning! W134: Shift amount negative
+player.c(1925): Warning! W134: Shift amount negative
+player.c(1927): Warning! W134: Shift amount negative
+player.c(1931): Warning! W134: Shift amount negative
+player.c(1938): Warning! W134: Shift amount negative
+player.c(1950): Warning! W134: Shift amount negative
+player.c(1968): Warning! W134: Shift amount negative
+player.c(1971): Warning! W134: Shift amount negative
+player.c(1974): Warning! W134: Shift amount negative
+player.c(1977): Warning! W134: Shift amount negative
+player.c(2004): Warning! W131: No prototype found for function 'mulscale9'
+player.c(2265): Warning! W131: No prototype found for function 'getzrange'
+player.c(2267): Warning! W131: No prototype found for function 'getflorzofslope'
+player.c(2270): Warning! W131: No prototype found for function 'getceilzofslope'
+player.c(2292): Warning! W131: No prototype found for function 'mulscale16'
+player.c(2395): Warning! W131: No prototype found for function 'clearsoundlocks'
+player.c(2482): Warning! W131: No prototype found for function 'testcallback'
+player.c(2549): Warning! W131: No prototype found for function 'clipmove'
+player.c(2566): Warning! W131: No prototype found for function 'pushmove'
+player.c(2625): Warning! W131: No prototype found for function 'ksgn'
+player.c(2647): Warning! W131: No prototype found for function 'ksqrt'
+player.c(3207): Warning! W131: No prototype found for function 'changespritesect'
+player.c(3391): Warning! W131: No prototype found for function 'deletesprite'
+player.c(4042): Warning! W131: No prototype found for function 'tmulscale11'
+player.c(4047): Warning! W131: No prototype found for function 'mulscale17'
+player.c(4052): Warning! W131: No prototype found for function 'mulscale14'
+player.c(4136): Warning! W131: No prototype found for function 'clearbufbyte'
+player.c(4262): Warning! W136: Comparison equivalent to 'unsigned == 0'
+player.c(4262): Warning! W136: Comparison equivalent to 'unsigned == 0'
