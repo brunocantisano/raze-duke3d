@@ -89,6 +89,7 @@ jobs:
           7z x -oopenal openal.zip > /dev/null
           cp openal/openal-soft-${OPENAL_VERSION}-bin/bin/Win64/soft_oal.dll package/OpenAL32.dll
           cp ../docs/LEIAME-windows.txt package/LEIAME.txt
+          cp -r ../package/personagens package/
           cp "$(find ../zmusic-build -iname 'zmusiclite.dll' | head -1)" package/
         elif [[ "${{ runner.os }}" == 'macOS' ]]; then
           cp -r raze.app package
@@ -127,8 +128,10 @@ jobs:
         name: ${{ matrix.config.name }} ${{ matrix.config.build_type }}
 
     - name: Publish Release
-      # Cada build do master vira um Release no GitHub com o zip para Windows.
-      if: runner.os == 'Windows' && github.ref == 'refs/heads/master'
+      # Cada build vira um Release no GitHub com o zip para Windows. Builds do
+      # master são o Release oficial; de outros branches saem como "pre-release"
+      # de teste.
+      if: runner.os == 'Windows'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -136,13 +139,21 @@ jobs:
         cd build/package
         7z a ../raze-duke3d-windows-x64.zip . > /dev/null
         cd ..
-        tag="build-${{ github.run_number }}"
+        if [[ "${{ github.ref }}" == "refs/heads/master" ]]; then
+          tag="build-${{ github.run_number }}"
+          title="Raze Duke3D - build ${{ github.run_number }}"
+          extra="--latest"
+        else
+          tag="teste-${{ github.ref_name }}-${{ github.run_number }}"
+          title="Teste ${{ github.ref_name }} - build ${{ github.run_number }}"
+          extra="--prerelease"
+        fi
         gh release create "$tag" raze-duke3d-windows-x64.zip \
           --repo "${{ github.repository }}" \
           --target "${{ github.sha }}" \
-          --title "Raze Duke3D - build ${{ github.run_number }}" \
-          --notes "Build automático do commit ${{ github.sha }}. Baixe o zip, extraia e leia o LEIAME.txt." \
-          --latest
+          --title "$title" \
+          --notes "Build automático do commit ${{ github.sha }} (branch ${{ github.ref_name }}). Baixe o zip, extraia e leia o LEIAME.txt." \
+          $extra
 
     - name: List Build Directory
       if: always()

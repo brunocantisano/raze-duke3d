@@ -47,6 +47,16 @@
 #include "hw_viewpointbuffer.h"
 #include "hw_voxels.h"
 #include "buildtiles.h"
+#include "model.h"
+#include "model_gltf.h"
+#include "models/modeldata.h"
+#include "hw_bonebuffer.h"
+#include "gamecontrol.h"
+#include "c_cvars.h"
+
+CVARD(Bool, r_glb, true, CVAR_ARCHIVE, "draw GLB models attached to tiles in .def files")
+CVARD(Float, r_glb_yawoffset, 0.f, CVAR_ARCHIVE, "extra rotation in degrees applied to GLB models (use if your models face the wrong way)")
+CVARD(Bool, r_glb_mirror, true, CVAR_ARCHIVE, "mirror GLB models along their depth axis to convert glTF's right-handed space")
 
 //==========================================================================
 //
@@ -156,16 +166,22 @@ void HWSprite::DrawSprite(HWDrawInfo* di, FRenderState& state, bool translucent)
 			bool mirrored = ((Sprite->cstat & CSTAT_SPRITE_XFLIP) != 0) ^ ((Sprite->cstat & CSTAT_SPRITE_YFLIP) != 0) ^ portalState.isMirrored();
 			mr.BeginDrawModel(RenderStyle, 0, rotmat, mirrored);
 			TArray<VSMatrix> a;
-			mr.SetupFrame(model, 0, 0, 0, a, 0);
-			model->RenderFrame(&mr, TexMan.GetGameTexture(model->GetPaletteTexture()), 0, 0, 0.f, TRANSLATION(Translation_Remap + curbasepal, palette), nullptr, a, 0);
+			mr.SetupFrame(model, 0, 0, 0, a, -1);
+			model->RenderFrame(&mr, TexMan.GetGameTexture(model->GetPaletteTexture()), 0, 0, 0.f, TRANSLATION(Translation_Remap + curbasepal, palette), nullptr, a, -1);
 			mr.EndDrawModel(RenderStyle, 0);
 			state.SetDepthFunc(DF_Less);
 			state.SetVertexBuffer(screen->mVertexData);
 
 		}
-		else
+		else if (model)
 		{
-			//RenderModel(&renderer, x, y, z, modelframe, actor, di->Viewpoint.TicFrac);
+			model->BuildVertexBuffer(&mr);
+			mr.BeginDrawModel(RenderStyle, 0, rotmat, false);
+			state.SetCulling(Cull_None);	// glTF winding is not reliable after mirroring, draw both sides
+			TArray<VSMatrix> nobones;
+			model->RenderFrame(&mr, modelSkin, 0, 0, 0.f, NO_TRANSLATION, nullptr, nobones, boneStart);
+			mr.EndDrawModel(RenderStyle, 0);
+			state.SetDepthFunc(DF_Less);
 		}
 		state.SetObjectColor(0xffffffff);
 		state.SetVertexBuffer(screen->mVertexData);
@@ -537,6 +553,115 @@ bool HWSprite::ProcessVoxel(HWDrawInfo* di, voxmodel_t* vox, tspritetype* spr, s
 	rotmat.translate(-voxel->piv.X, zoff, voxel->piv.Y);
 
 
+
+	auto vp = di->Viewpoint;
+	depth = (float)((x - vp.Pos.X) * vp.TanCos + (y - vp.Pos.Y) * vp.TanSin);
+	PutSprite(di, spriteHasTranslucency(Sprite));
+	return true;
+}
+
+//==========================================================================
+//
+// 3D models attached to tiles through .def files.
+// Only GLB models are drawn here; the model is scaled so that its rest pose
+// is as tall as the sprite it replaces, with its feet on the sprite's base.
+//
+//==========================================================================
+
+struct ModelAnimTrack
+{
+	int frameCode;
+	double startTime;
+};
+static TMap<DCoreActor*, ModelAnimTrack> modelAnimTracks;
+
+static FGameTexture* FindModelSkin(const ModelDescriptor& desc, int skinnum, int pal)
+{
+	const ModelSkinDef* best = nullptr;
+	for (auto& sk : desc.skins)
+	{
+		if (sk.skinnum != skinnum || sk.surfnum != 0) continue;
+		if (sk.palette == pal) { best = &sk; break; }
+		if (sk.palette == 0) best = &sk;
+	}
+	return best ? TexMan.GetGameTexture(best->texture, true) : nullptr;
+}
+
+bool HWSprite::ProcessModel(HWDrawInfo* di, ModelTileFrame* mframe, tspritetype* spr, sectortype* sector)
+{
+	if (mframe == nullptr || (unsigned)mframe->modelid >= modelManager.modelDescs.Size()) return false;
+	auto& desc = modelManager.modelDescs[mframe->modelid];
+	if (desc.deleted || desc.modelID >= Models.Size()) return false;
+	auto glb = dynamic_cast<FGLTFModel*>(Models[desc.modelID]);
+	if (glb == nullptr) return false;	// other model formats are not drawn yet, fall back to the sprite
+	if ((spr->cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FLOOR) return false;
+	if (spr->scale.X == 0 || spr->scale.Y == 0) return true;	// invisible (e.g. the sprite shadow Duke makes for models)
+
+	auto ownerActor = spr->ownerActor;
+	Sprite = spr;
+	texture = nullptr;
+	voxel = nullptr;
+	modelframe = 1;
+	model = glb;
+	modelFrameCode = mframe->framenum;
+	modelSkin = FindModelSkin(desc, mframe->skinnum, spr->pal);
+	dynlightindex = -1;
+	shade = spr->shade + desc.shadeoff;
+	palette = spr->pal;
+	fade = lookups.getFade(sector->floorpal);	// fog is per sector.
+	visibility = sectorVisibility(sector);
+	SetSpriteTranslucency(spr, alpha, RenderStyle);
+
+	// animation time, restarted whenever this actor switches to another animation
+	double now = (PlayClock + di->Viewpoint.TicFrac * 4) / 120.;
+	double animTime = now;
+	if (ownerActor)
+	{
+		if (modelAnimTracks.CountUsed() > 8192) modelAnimTracks.Clear();
+		auto track = modelAnimTracks.CheckKey(ownerActor);
+		if (track == nullptr || track->frameCode != modelFrameCode || track->startTime > now)
+		{
+			modelAnimTracks.Insert(ownerActor, { modelFrameCode, now });
+			animTime = 0;
+		}
+		else animTime = now - track->startTime;
+	}
+	TArray<VSMatrix> bones;
+	glb->CalculatePose(modelFrameCode, animTime, bones);
+	boneStart = screen->mBones->UploadBones(bones);
+
+	// size: as tall as the actor's base sprite
+	auto baseTex = ownerActor ? ownerActor->spr.spritetexture() : spr->spritetexture();
+	auto tex = TexMan.GetGameTexture(baseTex);
+	double tileHeight = tex && tex->isValid() ? tex->GetDisplayHeight() : 64.;
+	FVector3 bmin = glb->BoundsMin(), bmax = glb->BoundsMax();
+	double modelHeight = max(double(bmax.Y - bmin.Y), 1e-4);
+	double bscale = desc.bscale > 0 ? desc.bscale : 1.;
+	double worldHeight = tileHeight * spr->scale.Y * bscale;
+	float s = float(worldHeight / modelHeight);
+
+	auto ang = spr->Angles.Yaw;
+	if (ownerActor) ang += ownerActor->sprext.rot.Yaw;
+	if (spr->clipdist & TSPR_MDLROTATE)
+	{
+		int myclock = (PlayClock << 3) + MulScale(4 << 3, (int)di->Viewpoint.TicFrac, 16);
+		ang += DAngle::fromBuild(myclock);
+	}
+
+	DVector3 offset = ownerActor ? ownerActor->sprext.position_offset : DVector3(0, 0, 0);
+	double zpos = spr->pos.Z + offset.Z;
+	if (spr->cstat & CSTAT_SPRITE_YCENTER) zpos += worldHeight * 0.5;
+	zpos -= desc.zadd * s;
+
+	x = float(spr->pos.X + offset.X);
+	z = float(-zpos);
+	y = float(-(spr->pos.Y + offset.Y));
+
+	rotmat.loadIdentity();
+	rotmat.translate(x, z, y);
+	rotmat.rotate(ang.Degrees() - 90. + r_glb_yawoffset, 0, 1, 0);
+	rotmat.scale(s, s, r_glb_mirror ? -s : s);
+	rotmat.translate(0, -bmin.Y, 0);
 
 	auto vp = di->Viewpoint;
 	depth = (float)((x - vp.Pos.X) * vp.TanCos + (y - vp.Pos.Y) * vp.TanSin);

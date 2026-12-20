@@ -383,6 +383,7 @@ else()
 endif()
 
 include_directories( SYSTEM "${ZMUSIC_INCLUDE_DIR}" "${BZIP2_INCLUDE_DIR}" "${LZMA_INCLUDE_DIR}" "${TESS_INCLUDE_DIR}" "${DRPC_INCLUDE_DIR}" )
+include_directories( SYSTEM "${CMAKE_CURRENT_SOURCE_DIR}/../libraries/cgltf" )
 
 if (WIN32)
 	include_directories( "platform/win32" )
@@ -1098,6 +1099,8 @@ set (PCH_SOURCES
 	common/models/models_ue1.cpp
 	common/models/models_obj.cpp
 	common/models/models_iqm.cpp
+	common/models/models_gltf.cpp
+	common/models/gltf_rig.cpp
 	common/models/model.cpp
 	common/models/voxels.cpp
 	common/console/c_commandline.cpp

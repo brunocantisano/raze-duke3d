@@ -56,6 +56,7 @@ void FHWModelRenderer::BeginDrawModel(FRenderStyle style, int smf_flags, const V
 
 void FHWModelRenderer::EndDrawModel(FRenderStyle style, int smf_flags)
 {
+	state.SetBoneIndexBase(-1);
 	state.EnableModelMatrix(false);
 	state.SetDepthFunc(DF_Less);
 	state.SetCulling(Cull_None);
@@ -114,6 +115,7 @@ int FHWModelRenderer::SetupFrame(FModel* model, unsigned int frame1, unsigned in
 	auto mdbuff = static_cast<FModelVertexBuffer*>(model->GetVertexBuffer(GetType()));
 	state.SetVertexBuffer(mdbuff->vertexBuffer(), frame1, frame2);
 	if (mdbuff->indexBuffer()) state.SetIndexBuffer(mdbuff->indexBuffer());
+	state.SetBoneIndexBase(boneStartIndex);
 	return 0;
 }
 

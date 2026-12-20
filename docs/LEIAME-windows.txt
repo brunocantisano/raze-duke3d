@@ -16,6 +16,11 @@ Jogar um mapa proprio (.map feito no Build):
    - Se o mapa usar arte/sons extras (.art, .grp, .con), coloque-os junto e use
      tambem:  raze.exe -file pasta_dos_extras -map meumapa.map
 
+Personagens 3D (.glb):
+   - A pasta "personagens" ao lado do raze.exe e carregada automaticamente.
+   - Ela ja vem com um exemplo que troca o Lizard Trooper por um boneco 3D animado.
+   - Veja personagens\LEIAME.txt para usar os seus proprios modelos.
+
 Se o Windows SmartScreen avisar, clique em "Mais informacoes" > "Executar assim mesmo"
 (o executavel nao e assinado digitalmente).
 
