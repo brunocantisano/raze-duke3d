@@ -19,4 +19,4 @@ Jogar um mapa proprio (.map feito no Build):
 Se o Windows SmartScreen avisar, clique em "Mais informacoes" > "Executar assim mesmo"
 (o executavel nao e assinado digitalmente).
 
-Licenca: GPL (codigo). OpenAL Soft (OpenAL32.dll) e LGPL.
+Licenca: GPL (codigo). OpenAL Soft (OpenAL32.dll) e LGPL. ZMusic (zmusiclite.dll) e GPL.
