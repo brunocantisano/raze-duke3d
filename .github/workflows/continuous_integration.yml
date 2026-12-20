@@ -131,7 +131,7 @@ jobs:
       # Cada build vira um Release no GitHub com o zip para Windows. Builds do
       # master são o Release oficial; de outros branches saem como "pre-release"
       # de teste.
-      if: runner.os == 'Windows'
+      if: runner.os == 'Windows' && github.event_name != 'pull_request'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}

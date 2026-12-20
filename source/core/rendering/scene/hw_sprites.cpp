@@ -629,6 +629,12 @@ bool HWSprite::ProcessModel(HWDrawInfo* di, ModelTileFrame* mframe, tspritetype*
 	TArray<VSMatrix> bones;
 	glb->CalculatePose(modelFrameCode, animTime, bones);
 	boneStart = screen->mBones->UploadBones(bones);
+	static bool warnedBones = false;
+	if (boneStart < 0 && bones.Size() > 0 && !warnedBones)
+	{
+		warnedBones = true;
+		Printf(TEXTCOLOR_ORANGE "GLB: could not upload bones (%d) for the model\n", bones.SSize());
+	}
 
 	// size: as tall as the actor's base sprite
 	auto baseTex = ownerActor ? ownerActor->spr.spritetexture() : spr->spritetexture();

@@ -112,7 +112,7 @@ bool FGLTFModel::Load(const char* path, int lumpnum, const char* buffer, int len
 		if (clips.Len()) clips += ", ";
 		clips.AppendFormat("%s (%.2fs)", c.name.c_str(), c.duration);
 	}
-	DPrintf(DMSG_NOTIFY, "GLB: loaded '%s': %d vertices, %d bones, clips: %s\n", base.GetChars(), (int)rig.vertices.size(), rig.NumBones(), clips.Len() ? clips.GetChars() : "none");
+	Printf("GLB: loaded '%s': %d vertices, %d bones, clips: %s\n", base.GetChars(), (int)rig.vertices.size(), rig.NumBones(), clips.Len() ? clips.GetChars() : "none");
 	return true;
 }
 
@@ -152,6 +152,9 @@ void FGLTFModel::CreateTextures()
 			meshSkins[i] = TextureFromMemory(name.GetChars(), png.Data(), png.Size());
 		}
 	}
+	int valid = 0;
+	for (auto& id : meshSkins) if (id.isValid()) valid++;
+	Printf("GLB: drawing '%s' (%d of %d textures ok)\n", mFileName.GetChars(), valid, meshSkins.SSize());
 }
 
 //===========================================================================
