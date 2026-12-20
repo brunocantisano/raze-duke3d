@@ -55,6 +55,10 @@ public:
 
 	DCoreActor() = default;
 	virtual ~DCoreActor() = default;
+
+	// raze-duke3d: name of the game's current animation state for this actor
+	// (in Duke: the CON action), used to pick a GLB model animation.
+	virtual FName GetAnimationName() const { return NAME_None; }
 	DCoreActor(const DCoreActor& other) = delete;				// we also do not want to allow copies.
 	DCoreActor& operator=(const DCoreActor& other) = delete;
 

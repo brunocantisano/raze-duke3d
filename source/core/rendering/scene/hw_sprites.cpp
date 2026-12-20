@@ -604,6 +604,12 @@ bool HWSprite::ProcessModel(HWDrawInfo* di, ModelTileFrame* mframe, tspritetype*
 	modelframe = 1;
 	model = glb;
 	modelFrameCode = mframe->framenum;
+	if (ownerActor && desc.actionFrames.CountUsed() > 0)
+	{
+		// an animation tied to the actor's current game action wins over the tile's
+		auto code = desc.actionFrames.CheckKey(ownerActor->GetAnimationName());
+		if (code) modelFrameCode = *code;
+	}
 	modelSkin = FindModelSkin(desc, mframe->skinnum, spr->pal);
 	dynlightindex = -1;
 	shade = spr->shade + desc.shadeoff;

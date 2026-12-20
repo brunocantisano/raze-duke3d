@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include "vectors.h"
 #include "texinfo.h"
+#include "name.h"
+#include "tarray.h"
 
 enum {
 	HUDFLAG_HIDE = 1,
@@ -39,6 +41,7 @@ struct ModelDescriptor
 	FGameTexture* texture;
 	TArray<ModelAnimation> anims;
 	TArray<ModelSkinDef> skins;
+	TMap<FName, int> actionFrames;	// game action name -> model frame (raze-duke3d)
 };
 
 struct ModelTileFrame
@@ -75,6 +78,7 @@ struct ModelManager
 	int SetMisc(int modelid, float scale, int shadeoff, float zadd, float yoffset, int flags);
 	int DefineFrame(int modelid, const char* framename, int tilenum, int skinnum, float smoothduration, int pal);
 	int DefineAnimation(int modelid, const char* framestart, const char* frameend, int fpssc, int flags);
+	int DefineActionFrame(int modelid, const char* actionname, const char* framename);
 	int DefineSkin(int modelid, const char* skinfn, int palnum, int skinnum, int surfnum, float param, float specpower, float specfactor, int flags);
 	int DefineHud(int modelid, int tilex, FVector3 add, int angadd, int flags, int fov);
 	int UndefineTile(int tile);

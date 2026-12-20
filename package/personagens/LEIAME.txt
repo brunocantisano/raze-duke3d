@@ -19,26 +19,46 @@ personagens do jogo eles substituem.
 
    model "minhapasta/meuboneco.glb"
    {
-       scale 1.0                                         // 1.0 = mesma altura do sprite
-       frame { name "Andar"      tile0 1680 tile1 1714 } // loop
-       frame { name "Morrer:once" tile0 1730 tile1 1734 } // toca uma vez e para no fim
+       scale 1.0              // 1.0 = mesma altura do sprite original
+
+       // Quais tiles (imagens) do jogo passam a mostrar o modelo, e qual
+       // animação usar quando nenhuma "action" abaixo se aplica.
+       frame { name "Idle" tile0 1680 tile1 1763 }
+
+       // Animação por ação do jogo: action "AÇÃO_DO_JOGO" "NomeDaAnimação"
+       action "ATROOPSTAND"      "Idle"
+       action "ATROOPWALKING"    "Walk"
+       action "ATROOPRUNNING"    "Run"
+       action "ATROOPSHOOT"      "Shoot"
+       action "ATROOPDYING"      "Die:once"
+       action "ATROOPDEAD"       "Dead"
    }
 
-   - "name" é o nome da animação dentro do GLB. Use "rest" para a pose parada,
-     "Nome" para tocar em loop e "Nome:once" para tocar uma vez.
-   - tile0/tile1 é o intervalo de tiles (imagens) do jogo original que passam a
-     usar essa animação. Tiles que não aparecem continuam como sprite 2D.
+   - O nome da animação é o nome dentro do GLB (no Blender, o nome da Action).
+     "Nome" toca em loop, "Nome:once" toca uma vez e para no último quadro,
+     "rest" é a pose parada sem animação.
+   - Tiles que ficam de fora do "frame" continuam como sprite 2D.
    - Outras opções: zadd (sobe/desce o modelo), shade (mais claro/escuro), e
      skin { pal 0 file "textura.png" } para trocar a textura.
 
-3. Tiles de alguns personagens do Duke Nukem 3D
-   Lizard Trooper ....... 1680  (andando 1680-1699, atirando 1715-1719,
-                                  morrendo 1730-1734, agachado 1744-1749)
-   Lizard Man ........... 2120
-   Pig Cop .............. 2000
-   Octabrain ............ 1820
-   Duke (jogador) ....... 1405
-   Use o editor Mapster32 ou a lista NAMES.H do código original para achar outros.
+3. Ações do Lizard Trooper (tiles 1680 a 1763)
+   ATROOPSTAND ........ parado              ATROOPFLINTCH ...... levando tiro
+   ATROOPSTAYSTAND .... parado sem andar    ATROOPDYING ........ morrendo
+   ATROOPWALKING ...... andando             ATROOPDEAD ......... morto no chão
+   ATROOPWALKINGBACK .. andando de costas   ATROOPPLAYDEAD ..... fingindo de morto
+   ATROOPRUNNING ...... correndo            ATROOPSUFFERING .... sofrendo
+   ATROOPSHOOT ........ atirando            ATROOPSUFFERDEAD ... morrendo devagar
+   ATROOPJETPACK ...... voando de jetpack   ATROOPDUCK ......... agachado
+   ATROOPJETPACKILL ... jetpack, atingido   ATROOPDUCKSHOOT .... atirando agachado
+   ATROOPFROZEN ....... congelado           ATROOPABOUTHIDE / ATROOPHIDE /
+                                            ATROOPREAPPEAR ..... escondendo
+   Outros personagens têm ações com outros nomes (no GAME.CON do jogo, linhas
+   que começam com "action"). Tiles base: Pig Cop 2000, Lizard Man 2120,
+   Octabrain 1820, Duke (jogador) 1405.
+
+   Arma na mão: no Blender, prenda a arma ao osso da mão (selecione a arma,
+   depois a armadura em Pose Mode com o osso da mão ativo, Ctrl+P > Bone) e
+   exporte tudo no mesmo .glb. A arma acompanha a animação da mão.
 
 4. Se o modelo aparecer virado para o lado errado ou espelhado
    Abra o console (tecla ~) e teste:

@@ -1628,6 +1628,18 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 		else if (sc.Compare("normal")) ok &= parseModelSkinBlock(sc, NORMALPAL);
 		else if (sc.Compare("hud")) ok &= parseModelHudBlock(sc);
 		else if (sc.Compare("flags")) sc.GetNumber(flags, true);
+		else if (sc.Compare("action"))
+		{
+			// raze-duke3d: action "CONACTIONNAME" "AnimationName[:once]"
+			FString actionname, framename;
+			FScriptPosition apos = sc;
+			if (sc.GetString(actionname) && sc.GetString(framename))
+			{
+				int err = modelManager.DefineActionFrame(mdglobal.lastmodelid, actionname.GetChars(), framename.GetChars());
+				if (err == -3) apos.Message(MSG_ERROR, "action %s: invalid animation name '%s'", actionname.GetChars(), framename.GetChars());
+				else if (err < 0) apos.Message(MSG_ERROR, "action: invalid definition");
+			}
+		}
 	}
 
 	if (!ok)

@@ -90,6 +90,20 @@ int ModelManager::DefineAnimation(int modelid, const char* framestart, const cha
     return 0;
 }
 
+int ModelManager::DefineActionFrame(int modelid, const char* actionname, const char* framename)
+{
+    if ((unsigned)modelid >= modelDescs.Size()) return -1;
+    if (!actionname || !*actionname) return -2;
+    if (!framename) return -3;
+
+    auto mdesc = &modelDescs[modelid];
+    auto model = Models[mdesc->modelID];
+    auto frm = model->FindFrame(framename, true);
+    if (frm < 0) return -3;
+    mdesc->actionFrames.Insert(FName(actionname), frm);
+    return 0;
+}
+
 int ModelManager::DefineSkin(int modelid, const char* skinfn, int palnum, int skinnum, int surfnum, float param, float specpower, float specfactor, int flags)
 {
     if ((unsigned)modelid >= modelDescs.Size()) return -1;
