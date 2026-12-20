@@ -64,6 +64,7 @@ class DDukeActor : public DCoreActor
 	DECLARE_CLASS(DDukeActor, DCoreActor)
 	HAS_OBJECT_POINTERS
 public:
+	FName GetAnimationName() const override { return curAction ? curAction->name : FName(NAME_None); }
 	TObjPtr<DDukeActor*> ownerActor, hitOwnerActor;
 	PClassActor* attackertype;
 

@@ -20,4 +20,9 @@ model "exemplo/CesiumMan.glb"
 
     // Os tiles de morte (1730-1734) não estão aqui, então
     // o jogo continua mostrando o sprite original na morte.
+
+    // Com um modelo que tenha várias animações, ligue cada ação do jogo
+    // a uma delas (veja a lista em LEIAME.txt), por exemplo:
+    // action "ATROOPWALKING" "Walk"
+    // action "ATROOPSHOOT"   "Shoot"
 }

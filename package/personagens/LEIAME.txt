@@ -19,26 +19,220 @@ personagens do jogo eles substituem.
 
    model "minhapasta/meuboneco.glb"
    {
-       scale 1.0                                         // 1.0 = mesma altura do sprite
-       frame { name "Andar"      tile0 1680 tile1 1714 } // loop
-       frame { name "Morrer:once" tile0 1730 tile1 1734 } // toca uma vez e para no fim
+       scale 1.0              // 1.0 = mesma altura do sprite original
+
+       // Quais tiles (imagens) do jogo passam a mostrar o modelo, e qual
+       // animação usar quando nenhuma "action" abaixo se aplica.
+       frame { name "Idle" tile0 1680 tile1 1759 }
+
+       // Animação por ação do jogo: action "AÇÃO_DO_JOGO" "NomeDaAnimação"
+       action "ATROOPSTAND"      "Idle"
+       action "ATROOPWALKING"    "Walk"
+       action "ATROOPRUNNING"    "Run"
+       action "ATROOPSHOOT"      "Shoot"
+       action "ATROOPDYING"      "Die:once"
+       action "ATROOPDEAD"       "Dead"
    }
 
-   - "name" é o nome da animação dentro do GLB. Use "rest" para a pose parada,
-     "Nome" para tocar em loop e "Nome:once" para tocar uma vez.
-   - tile0/tile1 é o intervalo de tiles (imagens) do jogo original que passam a
-     usar essa animação. Tiles que não aparecem continuam como sprite 2D.
+   - O nome da animação é o nome dentro do GLB (no Blender, o nome da Action).
+     "Nome" toca em loop, "Nome:once" toca uma vez e para no último quadro,
+     "rest" é a pose parada sem animação.
+   - Tiles que ficam de fora do "frame" continuam como sprite 2D.
    - Outras opções: zadd (sobe/desce o modelo), shade (mais claro/escuro), e
      skin { pal 0 file "textura.png" } para trocar a textura.
 
-3. Tiles de alguns personagens do Duke Nukem 3D
-   Lizard Trooper ....... 1680  (andando 1680-1699, atirando 1715-1719,
-                                  morrendo 1730-1734, agachado 1744-1749)
-   Lizard Man ........... 2120
-   Pig Cop .............. 2000
-   Octabrain ............ 1820
-   Duke (jogador) ....... 1405
-   Use o editor Mapster32 ou a lista NAMES.H do código original para achar outros.
+3. Ações de todos os personagens (do GAME.CON do Duke Nukem 3D Atomic)
+   Para cada personagem: o tile base, o intervalo de tiles para a linha
+   "frame" e as ações que podem ir em "action". Ao lado de cada ação, os tiles
+   que ela mostra no jogo original e o que ela é.
+   Ações que não estiverem no seu .def usam a animação da linha "frame".
+
+   Duke (jogador) - tile base 1405, tiles 1405 a 1805
+   (no .def: frame { name "Idle" tile0 1405 tile1 1805 })
+     PAKICKING              1445-1450  chutando
+     PCRAWLING              1491-1501  rastejando agachado
+     PDUCKING               1491       agachado
+     PEXPLODE               1511-1515  explodindo
+     PEXPLODEAD             1518       morto (explodido)
+     PFALLING               1470       caindo
+     PFLINTCHING            1511       levando tiro
+     PFROZEN                1425       congelado
+     PGROWING               1405       crescendo
+     PJPHOUVER              1420       parado no ar de jetpack
+     PJUMPING               1455-1470  pulando
+     PLYINGDEAD             1518       morto
+     PRUN                   1425-1440  correndo
+     PRUNBACK               1450-1465  correndo de costas
+     PSTAND                 1405       parado
+     PSWIMMING              1780-1795  nadando
+     PSWIMMINGGO            1780       começando a nadar
+     PSWIMMINGWAIT          1800       parado na água
+     PTHROWNBACK            1511-1515  arremessado para trás
+     PTREDWATER             1800-1805  boiando
+     PWALK                  1425-1440  andando
+     PWALKBACK              1450-1465  andando de costas
+
+   Tubarão - tile base 1550, tiles 1550 a 1585
+   (no .def: frame { name "Idle" tile0 1550 tile1 1585 })
+     ASHARKATACK            1550-1585  atacando
+     ASHARKCRUZING          1550-1585  nadando
+     ASHARKFLEE             1550-1585  fugindo
+     ASHARKFROZEN           1550       congelado
+     ASHARKGROW             1550-1585  crescendo
+     ASHARKSHRUNK           1550-1585  encolhido
+
+   Lizard Trooper - tile base 1680, tiles 1680 a 1759
+   (no .def: frame { name "Idle" tile0 1680 tile1 1759 })
+     ATROOPABOUTHIDE        1754       indo se esconder
+     ATROOPDEAD             1734       morto
+     ATROOPDUCK             1744       agachado
+     ATROOPDUCKSHOOT        1744-1749  atirando agachado
+     ATROOPDYING            1730-1734  morrendo
+     ATROOPFLINTCH          1730       levando tiro
+     ATROOPFROZEN           1680       congelado
+     ATROOPGROW             1680       crescendo
+     ATROOPHIDE             1759       escondido
+     ATROOPJETPACK          1720       voando de jetpack
+     ATROOPJETPACKILL       1720-1725  jetpack, atingido
+     ATROOPPLAYDEAD         1734       fingindo de morto
+     ATROOPREAPPEAR         1754       reaparecendo
+     ATROOPRUNNING          1680-1695  correndo
+     ATROOPSHOOT            1715       atirando
+     ATROOPSTAND            1680       parado
+     ATROOPSUFFERDEAD       1738-1739  morrendo devagar
+     ATROOPSUFFERING        1739-1740  sofrendo
+     ATROOPWALKING          1680-1695  andando
+     ATROOPWALKINGBACK      1695-1710  andando de costas
+
+   Octabrain - tile base 1820, tiles 1820 a 1858
+   (no .def: frame { name "Idle" tile0 1820 tile1 1858 })
+     AOCTADEAD              1858       morto
+     AOCTADYING             1850-1857  morrendo
+     AOCTAFROZEN            1820       congelado
+     AOCTAHIT               1850       golpe
+     AOCTASCRATCH           1820-1835  coçando
+     AOCTASHOOT             1840       atirando
+     AOCTASTAND             1820       parado
+     AOCTAWALK              1820-1830  andando
+
+   Assault Commander - tile base 1920, tiles 1915 a 1958
+   (no .def: frame { name "Idle" tile0 1915 tile1 1958 })
+     ACOMMABOUTTOSHOOT      1940       mirando
+     ACOMMBREETH            1920-1930  respirando
+     ACOMMDEAD              1958       morto
+     ACOMMDYING             1950-1957  morrendo
+     ACOMMFROZEN            1920       congelado
+     ACOMMGET               1920-1930  perseguindo
+     ACOMMSHOOT             1940       atirando
+     ACOMMSPIN              1915       girando
+
+   Tanque - tile base 1975, tiles 1975 a 1989
+   (no .def: frame { name "Idle" tile0 1975 tile1 1989 })
+     ATANKDEAD              1975       morto
+     ATANKDESTRUCT          1975       sendo destruído
+     ATANKSHOOTING          1982-1989  atirando
+     ATANKSPIN              1975       girando
+     ATANKWAIT              1975       esperando
+
+   Pig Cop - tile base 2000, tiles 2000 a 2060
+   (no .def: frame { name "Idle" tile0 2000 tile1 2060 })
+     APIGCOCK               2025       engatilhando a arma
+     APIGDEAD               2060       morto
+     APIGDIVE               2040-2045  se jogando no chão
+     APIGDIVESHOOT          2045-2050  atirando deitado
+     APIGDYING              2055-2059  morrendo
+     APIGFROZEN             2000       congelado
+     APIGGROW               2000       crescendo
+     APIGHIT                2055       golpe
+     APIGRUN                2000-2015  correndo
+     APIGSHOOT              2030-2035  atirando
+     APIGSTAND              2030       parado
+     APIGWALK               2000-2015  andando
+
+   Lizard Man (Enforcer) - tile base 2120, tiles 2120 a 2195
+   (no .def: frame { name "Idle" tile0 2120 tile1 2195 })
+     ALIZDYING              2180-2185  morrendo
+     ALIZFALL               2175       caindo
+     ALIZFROZEN             2120       congelado
+     ALIZJUMP               2165-2175  pulando
+     ALIZLYINGDEAD          2185       morto
+     ALIZRUNNING            2120-2135  correndo
+     ALIZSCREAM             2150       gritando
+     ALIZSHOOTING           2190-2195  atirando
+     ALIZSTAND              2120       parado
+     ALIZTHINK              2140-2145  pensando
+     ALIZWALKING            2120-2135  andando
+
+   Battlelord (chefe ep. 1) - tile base 2630, tiles 2630 a 2685
+   (no .def: frame { name "Idle" tile0 2630 tile1 2685 })
+     ABOSS1DEAD             2685       morto
+     ABOSS1DYING            2680-2684  morrendo
+     ABOSS1FROZEN           2660       congelado
+     ABOSS1LOB              2670-2675  arremessando
+     ABOSS1RUN              2630-2655  correndo
+     ABOSS1SHOOT            2660-2665  atirando
+     ABOSS1WALK             2630-2645  andando
+     BOSS1FLINTCH           2680       levando tiro
+
+   Overlord (chefe ep. 2) - tile base 2710, tiles 2710 a 2758
+   (no .def: frame { name "Idle" tile0 2710 tile1 2758 })
+     ABOSS2DEAD             2758       morto
+     ABOSS2DYING            2750-2757  morrendo
+     ABOSS2FROZEN           2710       congelado
+     ABOSS2LOB              2740-2745  arremessando
+     ABOSS2RUN              2710-2725  correndo
+     ABOSS2SHOOT            2730-2735  atirando
+     ABOSS2WALK             2710-2725  andando
+     BOSS2FLINTCH           2750       levando tiro
+
+   Cycloid Emperor (chefe ep. 3) - tile base 2760, tiles 2760 a 2808
+   (no .def: frame { name "Idle" tile0 2760 tile1 2808 })
+     ABOSS3DEAD             2808       morto
+     ABOSS3DYING            2800-2807  morrendo
+     ABOSS3FROZEN           2760       congelado
+     ABOSS3LOB              2780-2795  arremessando
+     ABOSS3LOBBING          2790-2795  arremessando
+     ABOSS3RUN              2760-2775  correndo
+     ABOSS3WALK             2760-2775  andando
+     BOSS3FLINTCH           2800       levando tiro
+
+   Protector Drone (ep. 4) - tile base 4610, tiles 4610 a 4700
+   (no .def: frame { name "Idle" tile0 4610 tile1 4700 })
+     ANEWBEASTDYING         4682-4689  morrendo
+     ANEWBEASTFALL          4700       caindo
+     ANEWBEASTFLINTCH       4681       levando tiro
+     ANEWBEASTFROZEN        4620       congelado
+     ANEWBEASTJUMP          4690-4695  pulando
+     ANEWBEASTLYINGDEAD     4689       morto
+     ANEWBEASTRUNNING       4620-4635  correndo
+     ANEWBEASTSCRATCHING    4640-4650  coçando
+     ANEWBEASTSCREAM        4660-4665  gritando
+     ANEWBEASTSTAND         4610       parado
+     ANEWBEASTTHINK         4610-4615  pensando
+     ANEWBEASTWALKING       4620-4635  andando
+
+   Alien Queen (chefe ep. 4) - tile base 4740, tiles 4740 a 4800
+   (no .def: frame { name "Idle" tile0 4740 tile1 4800 })
+     ABOSS4ABOUTTOSHOOT     4760       mirando
+     ABOSS4DEAD             4789       morto
+     ABOSS4DYING            4780-4788  morrendo
+     ABOSS4LAYIT            4790-4800  botando ovo
+     ABOSS4SHOOT            4765-4770  atirando
+     ABOSS4WALK             4740-4755  andando
+     BOSS4FLINTCH           4780       levando tiro
+
+
+   Observações:
+   - A Alien Queen tem uma variante parada (BOSS4STAYPUT, tile base 4741) que
+     usa as mesmas ações da BOSS4.
+   - O Duke (jogador) só aparece em terceira pessoa, no multijogador e em
+     espelhos.
+   - Lista gerada a partir do script original do jogo. Mods que trocam o
+     GAME.CON podem ter outras ações.
+
+   Arma na mão: no Blender, prenda a arma ao osso da mão (selecione a arma,
+   depois a armadura em Pose Mode com o osso da mão ativo, Ctrl+P > Bone) e
+   exporte tudo no mesmo .glb. A arma acompanha a animação da mão.
 
 4. Se o modelo aparecer virado para o lado errado ou espelhado
    Abra o console (tecla ~) e teste:
