@@ -1,0 +1,13 @@
+{
+  "name": "montador-personagens",
+  "private": true,
+  "type": "module",
+  "description": "Junta FBX/GLB em um .glb único e gera o bloco do personagens.def (raze-duke3d)",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "three": "0.180.0"
+  }
+}

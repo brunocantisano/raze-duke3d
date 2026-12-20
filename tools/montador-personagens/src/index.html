@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Montador de personagens</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#16181c);--card:light-dark(#fff,#1f2227);--ink:light-dark(#1b1d21,#eceae4);--mute:light-dark(#5d6168,#a3a7ae);--line:light-dark(#dcd8cf,#343841);--acc:#c8102e;--acc2:light-dark(#8a0a1f,#ff5a6e);--ok:light-dark(#1d7a3a,#5fd38a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{background:var(--acc);color:#fff;padding:14px 20px;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+header h1{margin:0;font-size:24px;line-height:1.1}
+header p{margin:0;opacity:.9}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:16px;padding:16px;max-width:1500px;margin:auto}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:16px}
+h2{font-size:17px;margin:0 0 10px}
+h2 b{display:inline-block;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;text-align:center;line-height:24px;font-size:14px;margin-right:6px}
+label{font-size:14px}
+input,select,button,textarea{font:inherit;color:inherit}
+input[type=text],input[type=number],select{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px 7px}
+button{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.hint{color:var(--mute);font-size:13px;margin:6px 0 0}
+#drop{border:2px dashed var(--line);border-radius:8px;padding:18px;text-align:center;color:var(--mute);cursor:pointer}
+#drop.over{border-color:var(--acc);color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:12.5px;padding:4px 6px;border-bottom:1px solid var(--line)}
+td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td input[type=text]{width:100%}
+tr.sel td{background:light-dark(#fff3f4,#2c2025)}
+.scroll{overflow-x:auto}
+.tag{font-size:12px;padding:1px 6px;border-radius:10px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.tag.base{background:var(--acc);border-color:var(--acc);color:#fff}
+.icon{padding:3px 8px}
+#view{position:relative;height:420px;border-radius:8px;overflow:hidden;background:light-dark(#dfe3e8,#0e1013)}
+#view canvas{display:block;width:100%;height:100%}
+#playing{position:absolute;left:10px;top:8px;font-size:13px;background:rgba(0,0,0,.55);color:#fff;padding:2px 8px;border-radius:4px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;font:12.5px/1.45 Consolas,monospace;overflow:auto;max-height:420px;margin:0}
+#log{font-size:13.5px;margin-top:10px}
+#log div{padding:2px 0}
+#log .err{color:var(--acc2)}
+#log .ok{color:var(--ok)}
+.side{position:sticky;top:12px;align-self:start}
+.mat{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
+.mat img{width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
+.mat .none{width:36px;height:36px;border-radius:4px;border:1px dashed var(--acc2)}
+.mat span{flex:1}
+details summary{cursor:pointer;color:var(--mute);font-size:13.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Montador de personagens</h1>
+  <p>Junta os FBX de um personagem em um .glb e escreve o bloco dele no personagens.def.</p>
+</header>
+<main>
+<div>
+  <section>
+    <h2><b>1</b>Qual personagem do jogo vai ser trocado</h2>
+    <div class="row">
+      <select id="personagem" aria-label="Personagem do jogo"></select>
+      <span class="hint" id="tiles"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2><b>2</b>Arquivos do modelo e das animações</h2>
+    <div id="drop" tabindex="0" role="button">Arraste aqui os .fbx (ou .glb), e as imagens de textura se elas não estiverem dentro do FBX.<br>Ou clique para escolher.</div>
+    <input type="file" id="files" multiple accept=".fbx,.glb,.png,.jpg,.jpeg" hidden>
+    <p class="hint">Cada arquivo vira uma animação com o nome que você der. O modelo (malha, ossos e arma presa na mão) vem do arquivo marcado como <span class="tag base">modelo</span>; dos outros só a animação é usada. Animações do Mixamo: baixe uma com "With Skin" para o modelo e as outras "Without Skin".</p>
+    <div class="scroll"><table id="clips">
+      <thead><tr><th></th><th>Nome da animação</th><th>Arquivo</th><th>Duração</th><th title="Tira o deslocamento para frente/lado do quadril: o personagem anda sem sair do lugar">No lugar</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div id="mats"></div>
+  </section>
+
+  <section>
+    <h2><b>3</b>Qual animação toca em cada ação do jogo</h2>
+    <div class="row">
+      <label>Animação padrão <select id="padrao"></select></label>
+      <span class="hint">toca nas ações sem animação abaixo.</span>
+    </div>
+    <div class="scroll"><table id="acoes" style="margin-top:8px">
+      <thead><tr><th>Ação do jogo</th><th>O que é</th><th>Animação</th><th title="Toca uma vez e para no último quadro (morte, por exemplo)">Uma vez</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="hint">Preenchido sozinho pelos nomes das animações (Idle, Walk, Run, Shoot, Death...). Ajuste à vontade.</p>
+  </section>
+
+  <section>
+    <h2><b>4</b>Salvar</h2>
+    <div class="row">
+      <label>Arquivo <input type="text" id="saida" size="30" aria-label="Caminho do .glb dentro da pasta personagens"></label>
+      <label>Escala <input type="number" id="escala" value="1.0" step="0.05" min="0.05" style="width:80px"></label>
+      <label>Subir/descer (zadd) <input type="number" id="zadd" value="0" step="1" style="width:80px"></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="main" id="salvar">Salvar na pasta personagens…</button>
+      <button id="baixar">Só baixar o .glb</button>
+      <button id="copiar">Copiar o bloco</button>
+      <button id="abrir">Abrir um personagem já salvo…</button>
+    </div>
+    <p class="hint">"Salvar" pede a pasta <b>personagens</b> que fica ao lado do raze.exe, grava o .glb lá e troca (ou acrescenta) o bloco deste personagem no personagens.def, guardando uma cópia em personagens.def.bak. Blocos antigos que usam os mesmos tiles são comentados com //. Funciona no Chrome e no Edge.</p>
+    <div id="log" aria-live="polite"></div>
+  </section>
+</div>
+
+<div class="side">
+  <section>
+    <div id="view"><span id="playing">Nenhum modelo</span></div>
+    <p class="hint">Clique em ▶ numa animação para ver. Arraste para girar, roda do mouse para zoom.</p>
+  </section>
+  <section>
+    <h2>Bloco do personagens.def</h2>
+    <pre id="bloco"></pre>
+  </section>
+</div>
+</main>
+<script>/*APP*/</script>
+</body>
+</html>
