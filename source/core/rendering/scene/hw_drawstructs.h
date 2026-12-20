@@ -323,6 +323,10 @@ public:
 	FRenderStyle RenderStyle;
 	int modelframe; // : sprite, 1: model, -1:voxel
 	voxmodel_t* voxel;
+	class FModel* model;	// for modelframe == 1
+	int modelFrameCode;
+	int boneStart;
+	FGameTexture* modelSkin;
 
 	int index;
 	int vertexindex;
@@ -355,6 +359,7 @@ public:
 	void PutSprite(HWDrawInfo *di, bool translucent);
 	void Process(HWDrawInfo *di, tspritetype* thing,sectortype * sector, int thruportal = false);
 	bool ProcessVoxel(HWDrawInfo* di, voxmodel_t* voxel, tspritetype* tspr, sectortype* sector, bool rotate);
+	bool ProcessModel(HWDrawInfo* di, struct ModelTileFrame* frame, tspritetype* tspr, sectortype* sector);
 
 	void DrawSprite(HWDrawInfo* di, FRenderState& state, bool translucent);
 };

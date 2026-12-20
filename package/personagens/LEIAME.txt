@@ -1,0 +1,54 @@
+Personagens 3D em GLB - raze-duke3d
+====================================
+
+Esta pasta ("personagens", ao lado do raze.exe) é carregada automaticamente.
+Coloque aqui os seus modelos .glb e descreva no arquivo personagens.def quais
+personagens do jogo eles substituem.
+
+1. O que o modelo precisa ter
+   - Formato .glb (glTF 2.0 binário), com as texturas embutidas (PNG ou JPEG).
+     No Blender: File > Export > glTF 2.0, formato "glTF Binary (.glb)".
+   - De pé, com o eixo +Y para cima e olhando para +Z (o padrão do glTF/Blender).
+   - Os pés na altura 0. O tamanho não importa: o jogo ajusta o modelo para ficar
+     da altura do sprite original que ele substitui.
+   - Ossos e animações são opcionais. Até 256 ossos.
+   - Cada animação tem um nome (no Blender, o nome da Action). Se a animação não
+     tiver nome, ela se chama anim0, anim1, ...
+
+2. Como ligar o modelo a um personagem (personagens.def)
+
+   model "minhapasta/meuboneco.glb"
+   {
+       scale 1.0                                         // 1.0 = mesma altura do sprite
+       frame { name "Andar"      tile0 1680 tile1 1714 } // loop
+       frame { name "Morrer:once" tile0 1730 tile1 1734 } // toca uma vez e para no fim
+   }
+
+   - "name" é o nome da animação dentro do GLB. Use "rest" para a pose parada,
+     "Nome" para tocar em loop e "Nome:once" para tocar uma vez.
+   - tile0/tile1 é o intervalo de tiles (imagens) do jogo original que passam a
+     usar essa animação. Tiles que não aparecem continuam como sprite 2D.
+   - Outras opções: zadd (sobe/desce o modelo), shade (mais claro/escuro), e
+     skin { pal 0 file "textura.png" } para trocar a textura.
+
+3. Tiles de alguns personagens do Duke Nukem 3D
+   Lizard Trooper ....... 1680  (andando 1680-1699, atirando 1715-1719,
+                                  morrendo 1730-1734, agachado 1744-1749)
+   Lizard Man ........... 2120
+   Pig Cop .............. 2000
+   Octabrain ............ 1820
+   Duke (jogador) ....... 1405
+   Use o editor Mapster32 ou a lista NAMES.H do código original para achar outros.
+
+4. Se o modelo aparecer virado para o lado errado ou espelhado
+   Abra o console (tecla ~) e teste:
+     r_glb_yawoffset 90      (gira todos os modelos; tente 90, 180, -90)
+     r_glb_mirror 0          (desliga o espelhamento)
+     r_glb 0                 (desliga os modelos GLB e volta aos sprites)
+   Esses valores ficam salvos. Me avise qual combinação ficou certa.
+
+5. Créditos do exemplo
+   exemplo/CesiumMan.glb: "Cesium Man" de Cesium, licença CC BY 4.0
+   (https://creativecommons.org/licenses/by/4.0/), do repositório
+   KhronosGroup/glTF-Sample-Assets. O logotipo Cesium é marca da Cesium.
+   Serve só para teste: troque pelos seus modelos antes de publicar.

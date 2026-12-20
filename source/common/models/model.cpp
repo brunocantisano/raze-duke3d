@@ -38,6 +38,7 @@
 #include "model_md3.h"
 #include "model_kvx.h"
 #include "model_iqm.h"
+#include "model_gltf.h"
 #include "i_time.h"
 #include "voxels.h"
 #include "texturemanager.h"
@@ -208,6 +209,10 @@ unsigned FindModel(const char * path, const char * modelfile, bool silent)
 	else if (!memcmp(buffer, "INTERQUAKEMODEL\0", 16))
 	{
 		model = new IQMModel;
+	}
+	else if (!memcmp(buffer, "glTF", 4) || (size_t)fullname.LastIndexOf(".gltf") == fullname.Len() - 5)
+	{
+		model = new FGLTFModel;
 	}
 
 	if (model != nullptr)

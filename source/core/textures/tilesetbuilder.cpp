@@ -140,6 +140,10 @@ static void LoadDefinitions(TilesetBuildInfo& info)
 		userConfig.AddDefs.reset();
 	}
 
+	// raze-duke3d: every personagens.def found in any loaded folder or archive
+	// (see the 'personagens' folder in initfs.cpp) is loaded.
+	loaddefinitionsfile(info, "personagens.def", true);
+
 	if (GameStartupInfo.def.IsNotEmpty())
 	{
 		loaddefinitionsfile(info, GameStartupInfo.def.GetChars());	// Stuff from gameinfo.

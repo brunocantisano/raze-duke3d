@@ -1,0 +1,23 @@
+// personagens.def - liga modelos 3D (.glb) aos personagens do jogo.
+//
+// O Raze carrega este arquivo automaticamente a partir da pasta "personagens"
+// que fica ao lado do raze.exe. Os caminhos dos modelos são relativos a essa pasta.
+// Instruções completas em LEIAME.txt nesta mesma pasta.
+//
+// EXEMPLO: troca o Lizard Trooper (tile 1680) pelo "Cesium Man".
+// Para desligar o exemplo, apague ou comente (com //) o bloco abaixo.
+
+model "exemplo/CesiumMan.glb"
+{
+    scale 1.0
+
+    // Parado (1680), andando (1685-1699) e atirando (1715-1719)
+    // usam a animação "anim0" em loop.
+    frame { name "anim0" tile0 1680 tile1 1719 }
+
+    // Agachado (1744-1749).
+    frame { name "anim0" tile0 1744 tile1 1749 }
+
+    // Os tiles de morte (1730-1734) não estão aqui, então
+    // o jogo continua mostrando o sprite original na morte.
+}
