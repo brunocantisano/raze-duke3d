@@ -35,6 +35,9 @@
 #include "hw_viewpointbuffer.h"
 #include "flatvertices.h"
 #include "hw_lightbuffer.h"
+#include "hw_bonebuffer.h"
+
+EXTERN_CVAR(Bool, r_glb)
 #include "hw_vrmodes.h"
 #include "hw_clipper.h"
 #include "v_draw.h"
@@ -297,10 +300,10 @@ void HWDrawInfo::DispatchSprites()
 		if (!(actor->sprext.renderflags & SPREXT_NOTMD) && !(tspr->cstat2 & CSTAT2_SPRITE_NOMODEL))
 		{
 			auto pt = modelManager.GetModel(tspr->spritetexture(), tspr->pal);
-			if (hw_models && pt && pt->modelid >= 0 && pt->framenum >= 0)
+			if (r_glb && pt && pt->modelid >= 0 && pt->framenum >= 0)
 			{
-				//HWSprite hwsprite;
-				//if (hwsprite.ProcessModel(pt, tspr)) continue;
+				HWSprite hwsprite;
+				if (hwsprite.ProcessModel(this, pt, tspr, tspr->sectp)) continue;
 			}
 			if (r_voxels)
 			{
@@ -373,6 +376,7 @@ void HWDrawInfo::CreateScene(bool portal)
 	// clip the scene and fill the drawlists
 	screen->mVertexData->Map();
 	screen->mLights->Map();
+	screen->mBones->Map();
 
 	tsprites.clear();
 	ingeo = false;
@@ -468,6 +472,7 @@ void HWDrawInfo::CreateScene(bool portal)
 	}
 
 
+	screen->mBones->Unmap();
 	screen->mLights->Unmap();
 	screen->mVertexData->Unmap();
 

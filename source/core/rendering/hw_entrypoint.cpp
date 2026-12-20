@@ -38,6 +38,7 @@
 
 #include "hw_renderstate.h"
 #include "hw_lightbuffer.h"
+#include "hw_bonebuffer.h"
 #include "hw_cvars.h"
 #include "hw_viewpointbuffer.h"
 #include "hw_clipper.h"
@@ -275,6 +276,7 @@ void RenderToSavePic(FRenderViewpoint& vp, FileWriter* file, int width, int heig
 	RenderState.SetVertexBuffer(screen->mVertexData);
 	screen->mVertexData->Reset();
 	screen->mLights->Clear();
+	screen->mBones->Clear();
 	screen->mViewpoints->Clear();
 
 	twodpsp.Clear();
@@ -327,6 +329,7 @@ void render_drawrooms(DCoreActor* playersprite, const DVector3& position, sector
 	r_viewpoint.TicFrac = !cl_capfps ? interpfrac : 1.;
 
 	screen->mLights->Clear();
+	screen->mBones->Clear();
 	screen->mViewpoints->Clear();
 	screen->mVertexData->Reset();
 

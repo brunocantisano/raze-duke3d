@@ -36,6 +36,29 @@
 #include "texinfo.h"
 #include "m_crc32.h"
 #include "buildtiles.h"
+#include "models/modeldata.h"
+#include "c_cvars.h"
+
+#include "model.h"
+#include "model_gltf.h"
+
+EXTERN_CVAR(Bool, r_glb)
+
+//==========================================================================
+//
+// raze-duke3d: true if the tile is drawn as a GLB model
+//
+//==========================================================================
+
+bool tilehasglbmodel(FTextureID texid, int pal)
+{
+	if (!r_glb) return false;
+	auto mf = modelManager.GetModel(texid, pal);
+	if (mf == nullptr || (unsigned)mf->modelid >= modelManager.modelDescs.Size()) return false;
+	auto& desc = modelManager.modelDescs[mf->modelid];
+	if (desc.deleted || desc.modelID >= Models.Size()) return false;
+	return dynamic_cast<FGLTFModel*>(Models[desc.modelID]) != nullptr;
+}
 
 
 //==========================================================================
@@ -111,13 +134,7 @@ int tilehasmodelorvoxel(FTextureID texid, int pal)
 		auto x = GetExtInfo(texid);
 		if (x.tiletovox != -1) return true;
 	}
-	/*
-	if (hw_models)
-	{
-		return modelManager.CheckModel(tilenume, pal);	// we have no models yet.
-	}
-	*/
-	return false;
+	return tilehasglbmodel(texid, pal);
 }
 
 

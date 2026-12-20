@@ -392,6 +392,19 @@ void InitFileSystem(TArray<GrpEntry>& groups)
 		}
 	}
 
+	// raze-duke3d: the 'personagens' folder next to the executable holds the
+	// player's own GLB models and the personagens.def files that attach them
+	// to the game's tiles. It is loaded for every game.
+	if (!Args->CheckParm("-nopersonagens"))
+	{
+		FString modeldir = progdir + "personagens";
+		bool isdir = false;
+		if (DirEntryExists(modeldir.GetChars(), &isdir) && isdir)
+		{
+			D_AddFile(Files, modeldir.GetChars(), true, -1, GameConfig);
+		}
+	}
+
 	if (!insertdirectoriesafter && userConfig.AddFilesPre) for (auto& file : *userConfig.AddFilesPre)
 	{
 		D_AddFile(Files, file.GetChars(), true, -1, GameConfig);
