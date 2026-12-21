@@ -19,6 +19,8 @@ Como o mapa é montado:
 - Escala: 200 unidades por metro na horizontal, 12288 z por andar (um pouco exagerado, no estilo do Duke).
 - Sprites: partida na rua escolhida (`--street`, perto de `--near`), armas perto da partida,
   árvores e hidrantes na calçada da rua principal e inimigos espalhados.
-- Texturas: todas no tile 0 (constantes `TEX_*` no início do `osm2map.py`); troque no Mapster32.
+- Texturas (tiles do DUKE3D.GRP Atomic, constantes no início do `osm2map.py`): asfalto 773, calçada 1205,
+  meio-fio 1204, telhado 4269, fachadas 763 e 3394 (janelas), 750 (tijolo) e 4097 (shopping).
+  Cada linha de janelas da fachada corresponde a um andar.
 
 Para jogar no Raze: `raze.exe -file rua-teodoro-da-silva.map -map rua-teodoro-da-silva.map`

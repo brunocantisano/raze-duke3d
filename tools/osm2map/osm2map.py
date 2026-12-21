@@ -18,8 +18,15 @@ MARGIN = 8.0       # faixa de rua em volta do mapa (m)
 SIDEWALK = 2.5     # largura minima de calcada (m)
 ROAD_W = {"motorway": 22, "trunk": 20, "primary": 16, "secondary": 13, "tertiary": 11,
           "residential": 9, "unclassified": 8, "living_street": 7, "pedestrian": 7}
-# texturas (numeros de tile do DUKE3D.GRP) - troque a vontade no Mapster32
-TEX_STREET, TEX_SIDEWALK, TEX_FACADE, TEX_ROOF, TEX_CURB = 0, 0, 0, 0, 0
+# texturas (numeros de tile do DUKE3D.GRP Atomic) - troque a vontade no Mapster32
+TEX_STREET = 773      # asfalto escuro
+TEX_SIDEWALK = 1205   # calcada de placas quadradas
+TEX_CURB = 1204       # meio-fio de concreto
+TEX_ROOF = 4269       # laje de concreto
+# fachadas: (tile, altura do tile em pixels); cada linha de janelas = 1 andar
+FACADE_TALL = [(763, 128), (3394, 128)]          # predios residenciais com janelas
+FACADE_LOW = [(763, 128), (3394, 128), (750, 64)]  # casas e sobrados (inclui tijolo)
+FACADE_MALL = (4097, 64)                          # shopping e galpoes grandes (> 2500 m2)
 SKY = 89           # "LA" (ceu de cidade)
 APLAYER, LIZTROOP, PIGCOP = 1405, 1680, 2000
 SHOTGUN, CHAINGUN, SHOTGUNAMMO, AMMO, FIRSTAID, TREE1, TREE2, HYDRENT = 28, 22, 49, 40, 53, 908, 910, 981
@@ -122,21 +129,29 @@ def main():
     ceil = -int(math.ceil(maxh / 3.0) * STOREY + 4 * STOREY)
     edge_owner = {}
 
-    def add_sector(loops, floorz, fpic, fshade, wpic, wshade_fn):
+    def wall_rep(L, tex):
+        # tile de altura th pixels cobre exatamente um andar
+        pic, th = tex
+        texel_z = STOREY / th
+        return pic, max(1, min(255, int(round(L / (texel_z / 16) / 8)))), max(1, min(255, int(round(1024 * th / STOREY))))
+
+    def add_sector(loops, floorz, fpic, fshade, floorstat=8):
+        """loops: lista de (pontos, (tile, altura_px) ou None p/ meio-fio, shade)"""
         si = len(sectors)
         start = len(walls)
-        for li, loop in enumerate(loops):
+        for li, (loop, tex, wshade) in enumerate(loops):
             base = len(walls)
             n = len(loop)
             for k in range(n):
                 x1, y1 = loop[k]; x2, y2 = loop[(k+1) % n]
                 L = math.hypot(x2-x1, y2-y1)
+                if tex: pic, xr, yr = wall_rep(L, tex)
+                else: pic, xr, yr = TEX_CURB, max(1, min(255, int(L/128))), 8
                 walls.append(dict(x=x1, y=y1, point2=base + (k+1) % n, nextwall=-1, nextsector=-1,
-                                  cstat=0, picnum=wpic, shade=wshade_fn(), xrepeat=max(1, min(255, int(L/128))),
-                                  yrepeat=8))
+                                  cstat=0, picnum=pic, shade=wshade, xrepeat=xr, yrepeat=yr))
                 edge_owner[(x1, y1, x2, y2)] = (len(walls)-1, si)
         sectors.append(dict(wallptr=start, wallnum=len(walls)-start, ceilingz=ceil, floorz=floorz,
-                            ceilingstat=1, floorstat=0, ceilingpicnum=SKY, floorpicnum=fpic,
+                            ceilingstat=1, floorstat=floorstat, ceilingpicnum=SKY, floorpicnum=fpic,
                             floorshade=fshade, ceilingshade=0))
         return si
 
@@ -144,12 +159,16 @@ def main():
     outer = [(-W2, -H2), (W2, -H2), (W2, H2), (-W2, H2)]  # y para baixo: area positiva = horario na tela
     assert ccw_area(outer) > 0
     rev = lambda l: [l[0]] + l[:0:-1]
-    add_sector([outer] + [rev(lb) for lb, _ in B], 0, TEX_STREET, 16, TEX_CURB, lambda: 8)
+    def facade(lq, h):
+        ar = Polygon(lq).area / (S * S)
+        if ar > 2500: return FACADE_MALL
+        return rnd.choice(FACADE_TALL if h >= 12 else FACADE_LOW)
+    add_sector([(outer, None, 8)] + [(rev(lb), None, 8) for lb, _ in B], 0, TEX_STREET, 8)
     for lb, bl in B:
-        add_sector([lb] + [rev(lq) for lq, _ in bl], -CURB, TEX_SIDEWALK, 0, TEX_FACADE, lambda: 0)
-        for lq, h in bl:
-            sh = rnd.randint(0, 12)
-            add_sector([lq], -CURB - int(round(h / 3.0 * STOREY)), TEX_ROOF, 10, TEX_FACADE, lambda sh=sh: sh)
+        looks = [(facade(lq, h), rnd.randint(0, 10)) for lq, h in bl]
+        add_sector([(lb, None, 0)] + [(rev(lq), t, sh) for (lq, _), (t, sh) in zip(bl, looks)], -CURB, TEX_SIDEWALK, 0)
+        for (lq, h), (t, sh) in zip(bl, looks):
+            add_sector([(lq, t, sh)], -CURB - max(1, int(round(h / 3.0))) * STOREY, TEX_ROOF, 6)  # andares inteiros: janelas alinhadas
     # liga paredes vermelhas
     for (x1, y1, x2, y2), (wi, si) in edge_owner.items():
         o = edge_owner.get((x2, y2, x1, y1))
