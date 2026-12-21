@@ -17,6 +17,26 @@ personagens do jogo eles substituem.
 
 2. Como ligar o modelo a um personagem (personagens.def)
 
+   Jeito fácil: o montador.html (nesta pasta). Abra com dois cliques no Chrome
+   ou no Edge e:
+     1) escolha o personagem do jogo (ex.: Lizard Trooper);
+     2) arraste os .fbx: o do modelo (no Mixamo, baixado "With Skin") e um por
+        animação ("Without Skin"). Cada arquivo vira uma animação com o nome
+        que você der. Se as texturas não estiverem dentro do FBX, arraste as
+        imagens junto ou escolha a imagem de cada material;
+     3) confira qual animação toca em cada ação do jogo (ele já sugere pelos
+        nomes: Idle, Walk, Run, Shoot, Death...). "No lugar" tira o
+        deslocamento da animação para o personagem não escorregar;
+     4) clique em "Salvar na pasta personagens…" e escolha esta pasta. Ele grava
+        o .glb (ex.: lizardtrooper/lizardtrooper.glb) e troca ou acrescenta o
+        bloco do personagem no personagens.def (cópia do anterior em
+        personagens.def.bak). Blocos antigos com os mesmos tiles ficam
+        comentados com //.
+   Para mudar depois: escolha o personagem, clique em "Abrir um personagem já
+   salvo…", arraste mais FBX se quiser e salve de novo.
+
+   Também dá para escrever o bloco à mão:
+
    model "minhapasta/meuboneco.glb"
    {
        scale 1.0              // 1.0 = mesma altura do sprite original
