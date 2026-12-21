@@ -90,6 +90,7 @@ jobs:
           cp openal/openal-soft-${OPENAL_VERSION}-bin/bin/Win64/soft_oal.dll package/OpenAL32.dll
           cp ../docs/LEIAME-windows.txt package/LEIAME.txt
           cp -r ../package/personagens package/
+          cp ../package/personagens-online.exemplo.ini package/
           cp "$(find ../zmusic-build -iname 'zmusiclite.dll' | head -1)" package/
         elif [[ "${{ runner.os }}" == 'macOS' ]]; then
           cp -r raze.app package

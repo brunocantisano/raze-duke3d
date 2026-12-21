@@ -323,6 +323,11 @@ if (HAVE_VULKAN)
 	list( APPEND PROJECT_LIBRARIES "zvulkan" )
 endif()
 
+if (PERSONAGENS_ONLINE)
+	add_definitions( -DPERSONAGENS_ONLINE )
+	list( APPEND PROJECT_LIBRARIES "personagens-online" )
+endif()
+
 list( APPEND PROJECT_LIBRARIES "zwidget" )
 list( APPEND PROJECT_LIBRARIES "webp" )
 

@@ -1,0 +1,627 @@
+#include "personagens_online.h"
+
+#include <mongoc/mongoc.h>
+#include <curl/curl.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <sstream>
+#include <thread>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace PersonagensOnline
+{
+namespace
+{
+
+const char* const NomeIni = "personagens-online.ini";
+const char* const NomeDef = "personagens.def";
+
+//==========================================================================
+//
+// Utilidades
+//
+//==========================================================================
+
+std::string Minusculas(std::string s)
+{
+	for (auto& c : s) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+	return s;
+}
+
+std::string Aparar(const std::string& s)
+{
+	const char* espacos = " \t\r\n";
+	auto a = s.find_first_not_of(espacos);
+	if (a == std::string::npos) return "";
+	return s.substr(a, s.find_last_not_of(espacos) - a + 1);
+}
+
+bool LerArquivo(const fs::path& caminho, std::string& saida)
+{
+	std::ifstream f(caminho, std::ios::binary);
+	if (!f) return false;
+	std::ostringstream ss;
+	ss << f.rdbuf();
+	saida = ss.str();
+	return true;
+}
+
+// Grava num arquivo temporário e troca no fim, para nunca deixar um pela metade.
+bool GravarArquivo(const fs::path& caminho, const std::string& dados)
+{
+	fs::path temp = caminho;
+	temp += ".parte";
+	{
+		std::ofstream f(temp, std::ios::binary | std::ios::trunc);
+		f.write(dados.data(), (std::streamsize)dados.size());
+		f.close();
+		if (!f) return false;
+	}
+	std::error_code ec;
+	fs::rename(temp, caminho, ec);
+	return !ec;
+}
+
+//==========================================================================
+//
+// personagens-online.ini
+//
+// Leitor próprio porque o do motor rejeita o BOM que o Bloco de Notas pode
+// gravar, e o arquivo é editado à mão. Só há comentário no começo da linha: a
+// URL e as chaves podem conter '#' e ';'.
+//
+//==========================================================================
+
+class Ini
+{
+	std::map<std::string, std::string> valores;
+
+public:
+	explicit Ini(std::string texto)
+	{
+		if (texto.compare(0, 3, "\xEF\xBB\xBF") == 0) texto.erase(0, 3);
+		std::istringstream ss(texto);
+		std::string linha, secao;
+		while (std::getline(ss, linha))
+		{
+			linha = Aparar(linha);
+			if (linha.empty() || linha[0] == '#' || linha[0] == ';') continue;
+			if (linha[0] == '[')
+			{
+				secao = Minusculas(Aparar(linha.substr(1, linha.find(']') - 1)));
+				continue;
+			}
+			auto igual = linha.find('=');
+			if (igual == std::string::npos) continue;
+			auto valor = Aparar(linha.substr(igual + 1));
+			if (valor.size() >= 2 && valor.front() == '"' && valor.back() == '"') valor = valor.substr(1, valor.size() - 2);
+			valores[secao + "." + Minusculas(Aparar(linha.substr(0, igual)))] = valor;
+		}
+	}
+
+	std::string Ler(const char* chave, const char* padrao = "") const
+	{
+		auto it = valores.find(chave);
+		return it == valores.end() || it->second.empty() ? padrao : it->second;
+	}
+};
+
+//==========================================================================
+//
+// Arquivos citados no personagens.def
+//
+//==========================================================================
+
+// O conteúdo vem da rede: só aceita caminhos relativos, dentro da pasta de
+// personagens, e só arquivos de modelo e imagem.
+bool CaminhoSeguro(const std::string& caminho)
+{
+	if (caminho.empty() || caminho[0] == '/') return false;
+	for (unsigned char c : caminho) if (c < 32 || c == ':') return false;
+	std::istringstream ss(caminho);
+	std::string parte;
+	while (std::getline(ss, parte, '/')) if (parte.empty() || parte == "." || parte == "..") return false;
+	return true;
+}
+
+bool ExtensaoConhecida(const std::string& caminho)
+{
+	auto ponto = caminho.rfind('.');
+	if (ponto == std::string::npos) return false;
+	auto ext = Minusculas(caminho.substr(ponto + 1));
+	return ext == "glb" || ext == "png" || ext == "jpg" || ext == "jpeg";
+}
+
+std::vector<std::string> ArquivosCitados(const std::string& def)
+{
+	std::vector<std::string> lista;
+	auto adicionar = [&](std::string token)
+	{
+		std::replace(token.begin(), token.end(), '\\', '/');
+		while (token.compare(0, 2, "./") == 0) token.erase(0, 2);
+		if (ExtensaoConhecida(token) && std::find(lista.begin(), lista.end(), token) == lista.end()) lista.push_back(token);
+	};
+
+	size_t i = 0, n = def.size();
+	while (i < n)
+	{
+		if (def.compare(i, 2, "//") == 0)
+		{
+			i = std::min(def.find('\n', i), n);
+		}
+		else if (def.compare(i, 2, "/*") == 0)
+		{
+			auto fim = def.find("*/", i + 2);
+			i = fim == std::string::npos ? n : fim + 2;
+		}
+		else if (def[i] == '"')
+		{
+			auto fim = std::min(def.find('"', i + 1), n);
+			adicionar(def.substr(i + 1, fim - i - 1));
+			i = fim + 1;
+		}
+		else if (strchr(" \t\r\n{}", def[i]))
+		{
+			i++;
+		}
+		else
+		{
+			auto fim = std::min(def.find_first_of(" \t\r\n{}\"", i), n);
+			adicionar(def.substr(i, fim - i));
+			i = fim;
+		}
+	}
+	return lista;
+}
+
+//==========================================================================
+//
+// MongoDB
+//
+//==========================================================================
+
+template<class T, void (*Destruir)(T*)> struct Destruidor { void operator()(T* p) const { Destruir(p); } };
+template<class T, void (*Destruir)(T*)> using Dono = std::unique_ptr<T, Destruidor<T, Destruir>>;
+
+// Junta o campo de conteúdo de todos os documentos encontrados, em ordem de _id.
+// Assim o site pode guardar um documento só ou um por personagem.
+bool BuscarDef(const Ini& ini, std::string& def, std::string& erro)
+{
+	mongoc_init();
+	// Sem isto o driver escreve direto no stderr.
+	mongoc_log_set_handler(nullptr, nullptr);
+
+	bson_error_t e = {};
+	Dono<mongoc_uri_t, mongoc_uri_destroy> uri(mongoc_uri_new_with_error(ini.Ler("mongo.url").c_str(), &e));
+	if (!uri)
+	{
+		// A mensagem do driver pode repetir trechos da URL, que contém a senha.
+		erro = "a url do [mongo] é inválida (na senha, caracteres como @ : / % precisam ir codificados, ex.: @ vira %40)";
+		return false;
+	}
+	auto prazo = [&](const char* opcao, int ms)
+	{
+		if (!mongoc_uri_has_option(uri.get(), opcao)) mongoc_uri_set_option_as_int32(uri.get(), opcao, ms);
+	};
+	prazo(MONGOC_URI_SERVERSELECTIONTIMEOUTMS, 10000);
+	prazo(MONGOC_URI_CONNECTTIMEOUTMS, 8000);
+	prazo(MONGOC_URI_SOCKETTIMEOUTMS, 20000);
+
+	const char* bancoDaUrl = mongoc_uri_get_database(uri.get());
+	std::string banco = ini.Ler("mongo.banco", bancoDaUrl ? bancoDaUrl : "customduke");
+	std::string colecao = ini.Ler("mongo.colecao", "personagens");
+	std::string campo = ini.Ler("mongo.campo", "conteudo");
+	std::string filtroTexto = ini.Ler("mongo.filtro", "{}");
+
+	Dono<bson_t, bson_destroy> filtro(bson_new_from_json((const uint8_t*)filtroTexto.c_str(), (ssize_t)filtroTexto.size(), &e));
+	if (!filtro)
+	{
+		erro = "o filtro do [mongo] não é um JSON válido: " + std::string(e.message);
+		return false;
+	}
+
+	Dono<mongoc_client_t, mongoc_client_destroy> cliente(mongoc_client_new_from_uri_with_error(uri.get(), &e));
+	if (!cliente)
+	{
+		erro = "MongoDB: " + std::string(e.message);
+		return false;
+	}
+	Dono<mongoc_collection_t, mongoc_collection_destroy> col(mongoc_client_get_collection(cliente.get(), banco.c_str(), colecao.c_str()));
+	Dono<bson_t, bson_destroy> opcoes(BCON_NEW("sort", "{", "_id", BCON_INT32(1), "}"));
+	Dono<mongoc_cursor_t, mongoc_cursor_destroy> cursor(mongoc_collection_find_with_opts(col.get(), filtro.get(), opcoes.get(), nullptr));
+
+	int documentos = 0, comConteudo = 0;
+	const bson_t* doc;
+	while (mongoc_cursor_next(cursor.get(), &doc))
+	{
+		documentos++;
+		bson_iter_t raiz, valor;
+		if (!bson_iter_init(&raiz, doc) || !bson_iter_find_descendant(&raiz, campo.c_str(), &valor) || !BSON_ITER_HOLDS_UTF8(&valor)) continue;
+		uint32_t tamanho = 0;
+		const char* texto = bson_iter_utf8(&valor, &tamanho);
+		def.append(texto, tamanho);
+		def += '\n';
+		comConteudo++;
+	}
+	if (mongoc_cursor_error(cursor.get(), &e))
+	{
+		erro = "MongoDB: " + std::string(e.message);
+		return false;
+	}
+	if (comConteudo == 0)
+	{
+		erro = documentos == 0
+			? "MongoDB: nenhum documento em " + banco + "." + colecao + " com o filtro " + filtroTexto
+			: "MongoDB: os documentos de " + banco + "." + colecao + " não têm o campo de texto '" + campo + "'";
+		return false;
+	}
+	return true;
+}
+
+//==========================================================================
+//
+// S3
+//
+//==========================================================================
+
+class S3
+{
+	const std::atomic<bool>& cancelar;
+	Dono<CURL, curl_easy_cleanup> curl;
+	std::string chave, segredo, token, regiao, base;
+
+	static size_t AoReceber(char* dados, size_t tam, size_t n, void* f)
+	{
+		((std::ofstream*)f)->write(dados, (std::streamsize)(tam * n));
+		return *(std::ofstream*)f ? tam * n : 0;
+	}
+
+	static size_t AoReceberCabecalho(char* dados, size_t tam, size_t n, void* etag)
+	{
+		std::string linha(dados, tam * n);
+		if (Minusculas(linha.substr(0, 5)) == "etag:") *(std::string*)etag = Aparar(linha.substr(5));
+		return tam * n;
+	}
+
+	static int AoProgredir(void* s3, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+	{
+		return ((S3*)s3)->cancelar ? 1 : 0;
+	}
+
+	static std::string Codificar(const std::string& caminho)
+	{
+		std::string r;
+		char hex[4];
+		for (unsigned char c : caminho)
+		{
+			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || strchr("-_.~/", c)) r += (char)c;
+			else
+			{
+				snprintf(hex, sizeof hex, "%%%02X", c);
+				r += hex;
+			}
+		}
+		return r;
+	}
+
+public:
+	S3(const Ini& ini, const std::atomic<bool>& cancelar_) : cancelar(cancelar_)
+	{
+		curl_global_init(CURL_GLOBAL_DEFAULT);
+		curl.reset(curl_easy_init());
+		chave = ini.Ler("s3.access_key_id");
+		segredo = ini.Ler("s3.secret_access_key");
+		token = ini.Ler("s3.session_token");
+		regiao = ini.Ler("s3.regiao", "us-east-1");
+		auto bucket = ini.Ler("s3.bucket", "custom-duke");
+		auto endpoint = ini.Ler("s3.endpoint");
+		if (endpoint.empty()) base = "https://" + bucket + ".s3." + regiao + ".amazonaws.com/";
+		else
+		{
+			while (endpoint.back() == '/') endpoint.pop_back();
+			base = endpoint + "/" + bucket + "/";
+		}
+		auto prefixo = ini.Ler("s3.prefixo");
+		while (!prefixo.empty() && prefixo[0] == '/') prefixo.erase(0, 1);
+		if (!prefixo.empty() && prefixo.back() != '/') prefixo += '/';
+		base += Codificar(prefixo);
+	}
+
+	std::string Url(const std::string& arquivo) const { return base + Codificar(arquivo); }
+
+	enum class Resultado { Baixado, SemMudanca, Falhou };
+
+	// "etag" entra com a versão que já está no disco (ou vazio) e sai com a nova.
+	Resultado Baixar(const std::string& arquivo, const fs::path& destino, std::string& etag, std::string& erro)
+	{
+		CURL* c = curl.get();
+		if (!c)
+		{
+			erro = "não foi possível iniciar a libcurl";
+			return Resultado::Falhou;
+		}
+		fs::path temp = destino;
+		temp += ".parte";
+		std::ofstream saida(temp, std::ios::binary | std::ios::trunc);
+		if (!saida)
+		{
+			erro = "não foi possível gravar em " + temp.u8string();
+			return Resultado::Falhou;
+		}
+
+		std::string url = Url(arquivo), novoEtag, assinatura = "aws:amz:" + regiao + ":s3";
+		char detalhe[CURL_ERROR_SIZE] = "";
+		curl_easy_reset(c);
+		curl_easy_setopt(c, CURLOPT_URL, url.c_str());
+		curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https,http");
+		curl_easy_setopt(c, CURLOPT_ERRORBUFFER, detalhe);
+		curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+		curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
+		// Desiste se ficar 20 s abaixo de 1 KB/s; arquivos grandes não têm prazo.
+		curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+		curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 20L);
+		curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, AoReceber);
+		curl_easy_setopt(c, CURLOPT_WRITEDATA, &saida);
+		curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, AoReceberCabecalho);
+		curl_easy_setopt(c, CURLOPT_HEADERDATA, &novoEtag);
+		curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+		curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, AoProgredir);
+		curl_easy_setopt(c, CURLOPT_XFERINFODATA, this);
+
+		curl_slist* cabecalhos = nullptr;
+		if (!etag.empty()) cabecalhos = curl_slist_append(cabecalhos, ("If-None-Match: " + etag).c_str());
+		if (!chave.empty())
+		{
+			curl_easy_setopt(c, CURLOPT_AWS_SIGV4, assinatura.c_str());
+			curl_easy_setopt(c, CURLOPT_USERNAME, chave.c_str());
+			curl_easy_setopt(c, CURLOPT_PASSWORD, segredo.c_str());
+			if (!token.empty()) cabecalhos = curl_slist_append(cabecalhos, ("x-amz-security-token: " + token).c_str());
+		}
+		curl_easy_setopt(c, CURLOPT_HTTPHEADER, cabecalhos);
+
+		CURLcode rc = curl_easy_perform(c);
+		long status = 0;
+		curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+		curl_slist_free_all(cabecalhos);
+		saida.close();
+
+		std::error_code ec;
+		if (rc == CURLE_OK && status == 200 && saida)
+		{
+			fs::rename(temp, destino, ec);
+			if (!ec)
+			{
+				etag = novoEtag;
+				return Resultado::Baixado;
+			}
+			erro = "não foi possível gravar " + destino.u8string();
+		}
+		else if (rc == CURLE_OK && status == 304)
+		{
+			fs::remove(temp, ec);
+			return Resultado::SemMudanca;
+		}
+		else if (rc != CURLE_OK)
+		{
+			erro = detalhe[0] ? detalhe : curl_easy_strerror(rc);
+		}
+		else
+		{
+			// O S3 responde os erros em XML, com o motivo em <Code>.
+			std::string corpo, codigo;
+			LerArquivo(temp, corpo);
+			auto a = corpo.find("<Code>"), b = corpo.find("</Code>");
+			if (a != std::string::npos && b != std::string::npos && b > a) codigo = " " + corpo.substr(a + 6, b - a - 6);
+			erro = "HTTP " + std::to_string(status) + codigo;
+			if (status == 301 || codigo == " AuthorizationHeaderMalformed") erro += " (confira a regiao no ini)";
+			else if (codigo == " AccessDenied") erro += " (arquivo inexistente ou chave sem permissão s3:GetObject)";
+		}
+		fs::remove(temp, ec);
+		return Resultado::Falhou;
+	}
+};
+
+//==========================================================================
+//
+// Versões (ETag) dos arquivos já baixados, uma por linha: etag <tab> url.
+// A URL entra junto para trocar de bucket não reaproveitar arquivo errado.
+//
+//==========================================================================
+
+std::map<std::string, std::string> LerEtags(const fs::path& caminho)
+{
+	std::map<std::string, std::string> etags;
+	std::string texto, linha;
+	LerArquivo(caminho, texto);
+	std::istringstream ss(texto);
+	while (std::getline(ss, linha))
+	{
+		auto tab = linha.find('\t');
+		if (tab != std::string::npos) etags[linha.substr(tab + 1)] = linha.substr(0, tab);
+	}
+	return etags;
+}
+
+bool GravarEtags(const fs::path& caminho, const std::map<std::string, std::string>& etags)
+{
+	std::string texto;
+	for (auto& par : etags) texto += par.second + "\t" + par.first + "\n";
+	return GravarArquivo(caminho, texto);
+}
+
+//==========================================================================
+//
+// A busca, em segundo plano
+//
+//==========================================================================
+
+class Busca
+{
+	std::thread thread;
+	std::mutex trava;
+	std::vector<std::pair<Nivel, std::string>> mensagens;
+	std::string progresso, resultado;
+	std::atomic<bool> cancelar{ false }, terminou{ false };
+
+	void Log(Nivel nivel, const std::string& texto)
+	{
+		std::lock_guard<std::mutex> l(trava);
+		mensagens.emplace_back(nivel, texto);
+	}
+
+	void Progresso(const std::string& texto)
+	{
+		std::lock_guard<std::mutex> l(trava);
+		progresso = texto;
+	}
+
+	void BaixarArquivos(const Ini& ini, const std::string& def, const fs::path& raiz, const fs::path& arquivos)
+	{
+		S3 s3(ini, cancelar);
+		auto etags = LerEtags(raiz / "etags.txt");
+		auto lista = ArquivosCitados(def);
+		int baixados = 0, iguais = 0, falhas = 0;
+		for (size_t i = 0; i < lista.size() && !cancelar; i++)
+		{
+			auto& nome = lista[i];
+			if (!CaminhoSeguro(nome))
+			{
+				Log(Nivel::Aviso, "caminho recusado no personagens.def: " + nome);
+				falhas++;
+				continue;
+			}
+			Progresso("Baixando personagens (" + std::to_string(i + 1) + "/" + std::to_string(lista.size()) + ")");
+			std::error_code ec;
+			auto destino = arquivos / fs::u8path(nome);
+			fs::create_directories(destino.parent_path(), ec);
+			bool jaExiste = fs::is_regular_file(destino, ec);
+			auto url = s3.Url(nome);
+			std::string etag = jaExiste ? etags[url] : "", erro;
+			switch (s3.Baixar(nome, destino, etag, erro))
+			{
+			case S3::Resultado::Baixado:
+				etags[url] = etag;
+				GravarEtags(raiz / "etags.txt", etags);
+				baixados++;
+				break;
+			case S3::Resultado::SemMudanca:
+				iguais++;
+				break;
+			case S3::Resultado::Falhou:
+				falhas++;
+				if (!cancelar) Log(Nivel::Erro, "S3: " + nome + ": " + erro + (jaExiste ? "; usando a cópia já baixada" : ""));
+				break;
+			}
+		}
+		Log(falhas ? Nivel::Aviso : Nivel::Info, std::to_string(baixados) + " arquivo(s) baixado(s), " +
+			std::to_string(iguais) + " sem mudança, " + std::to_string(falhas) + " com falha");
+	}
+
+	void Rodar(const std::string& pasta)
+	{
+		auto base = fs::u8path(pasta);
+		std::string texto;
+		if (!LerArquivo(base / NomeIni, texto)) return;
+
+		Ini ini(texto);
+		auto raiz = base / "personagens-online", arquivos = raiz / "arquivos";
+		auto arquivoDef = arquivos / NomeDef;
+		std::error_code ec;
+
+		std::string def, erro;
+		if (ini.Ler("mongo.url").empty())
+		{
+			Log(Nivel::Aviso, std::string("falta a url do [mongo] no ") + NomeIni);
+		}
+		else
+		{
+			Progresso("Buscando personagens");
+			if (!BuscarDef(ini, def, erro)) Log(Nivel::Erro, erro);
+			else if (fs::create_directories(arquivos, ec); ec)
+			{
+				Log(Nivel::Erro, "não foi possível criar a pasta " + arquivos.u8string());
+			}
+			else
+			{
+				// O .def entra por último, quando os arquivos que ele cita já chegaram.
+				BaixarArquivos(ini, def, raiz, arquivos);
+				if (!cancelar && !GravarArquivo(arquivoDef, def)) Log(Nivel::Erro, "não foi possível gravar " + arquivoDef.u8string());
+			}
+		}
+		if (fs::is_regular_file(arquivoDef, ec))
+		{
+			if (!erro.empty()) Log(Nivel::Aviso, "usando os personagens da última busca que funcionou");
+			resultado = arquivos.u8string();
+		}
+		else Log(Nivel::Aviso, "sem personagens online; usando a pasta personagens");
+	}
+
+public:
+	explicit Busca(const std::string& pasta)
+	{
+		thread = std::thread([this, pasta]
+		{
+			try { Rodar(pasta); }
+			catch (const std::exception& e) { Log(Nivel::Erro, e.what()); }
+			terminou = true;
+		});
+	}
+
+	~Busca()
+	{
+		cancelar = true;
+		if (thread.joinable()) thread.join();
+	}
+
+	std::string Esperar(const LogFunc& log, const std::function<void(const std::string&)>& aoProgredir)
+	{
+		for (bool fim = false; !fim; )
+		{
+			fim = terminou;
+			std::string atual;
+			std::vector<std::pair<Nivel, std::string>> novas;
+			{
+				std::lock_guard<std::mutex> l(trava);
+				novas.swap(mensagens);
+				atual = progresso;
+			}
+			for (auto& m : novas) log(m.first, m.second);
+			if (fim) break;
+			// Chamada também sem novidade, para a janela não parecer travada.
+			aoProgredir(atual);
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		}
+		thread.join();
+		return resultado;
+	}
+};
+
+std::unique_ptr<Busca> atual;
+
+} // namespace
+
+void Iniciar(const std::string& pasta)
+{
+	atual.reset();
+	atual = std::make_unique<Busca>(pasta);
+}
+
+std::string Esperar(const LogFunc& log, const std::function<void(const std::string&)>& progresso)
+{
+	if (!atual) return "";
+	auto r = atual->Esperar(log, progresso);
+	atual.reset();
+	return r;
+}
+
+} // namespace PersonagensOnline

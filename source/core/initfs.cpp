@@ -48,6 +48,13 @@
 #include "palutil.h"
 #include "startupinfo.h"
 #include "files.h"
+#ifdef PERSONAGENS_ONLINE
+#include "personagens_online.h"
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+#endif
 
 using namespace FileSys;
 
@@ -326,6 +333,45 @@ static int FileSystemPrintf(FSMessageLevel level, const char* fmt, ...)
 	return (int)text.Len();
 }
 
+//==========================================================================
+//
+// raze-duke3d: folder with the characters fetched from MongoDB and S3 (see
+// libraries/personagens-online). Empty if there are none.
+//
+//==========================================================================
+
+void I_SetWindowTitle(const char* caption);
+
+static FString GetOnlineCharacters()
+{
+#ifdef PERSONAGENS_ONLINE
+	std::string title;
+	auto log = [](PersonagensOnline::Nivel level, const std::string& text)
+	{
+		const char* color = level == PersonagensOnline::Nivel::Erro ? TEXTCOLOR_RED : level == PersonagensOnline::Nivel::Aviso ? TEXTCOLOR_YELLOW : "";
+		Printf("%sPersonagens online: %s\n", color, text.c_str());
+	};
+	auto progress = [&](const std::string& text)
+	{
+#ifdef _WIN32
+		// Checking the queue is enough for Windows not to flag the window as hung.
+		MSG msg;
+		PeekMessage(&msg, nullptr, 0, 0, PM_NOREMOVE);
+#endif
+		if (text != title)
+		{
+			title = text;
+			I_SetWindowTitle(title.c_str());
+		}
+	};
+	FString dir = PersonagensOnline::Esperar(log, progress).c_str();
+	if (!title.empty()) I_SetWindowTitle(nullptr);
+	return dir;
+#else
+	return "";
+#endif
+}
+
 void InitFileSystem(TArray<GrpEntry>& groups)
 {
 	TArray<int> dependencies;
@@ -394,10 +440,12 @@ void InitFileSystem(TArray<GrpEntry>& groups)
 
 	// raze-duke3d: the 'personagens' folder next to the executable holds the
 	// player's own GLB models and the personagens.def files that attach them
-	// to the game's tiles. It is loaded for every game.
+	// to the game's tiles. It is loaded for every game. If the characters come
+	// from the site, their folder takes its place.
 	if (!Args->CheckParm("-nopersonagens"))
 	{
-		FString modeldir = progdir + "personagens";
+		FString modeldir = GetOnlineCharacters();
+		if (modeldir.IsEmpty()) modeldir = progdir + "personagens";
 		bool isdir = false;
 		if (DirEntryExists(modeldir.GetChars(), &isdir) && isdir)
 		{

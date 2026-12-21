@@ -21,7 +21,20 @@ Personagens 3D (.glb):
    - Ela ja vem com um exemplo que troca o Lizard Trooper por um boneco 3D animado.
    - Veja personagens\LEIAME.txt para usar os seus proprios modelos.
 
+Personagens online (MongoDB + S3):
+   - Copie personagens-online.exemplo.ini como personagens-online.ini, nesta
+     mesma pasta, e preencha a URL do MongoDB e as chaves da AWS.
+   - A cada abertura o jogo busca o personagens.def no banco e os .glb que ele
+     cita no bucket. So baixa de novo o que mudou.
+   - Quando a busca funciona, os personagens online substituem a pasta
+     "personagens". Sem internet, vale a ultima copia baixada, que fica em
+     personagens-online\arquivos.
+   - Se algo nao aparecer, procure "Personagens online:" no console (tecla ~)
+     ou no raze.log, que explica o motivo.
+   - NAO compartilhe o personagens-online.ini: ele contem as suas chaves.
+
 Se o Windows SmartScreen avisar, clique em "Mais informacoes" > "Executar assim mesmo"
 (o executavel nao e assinado digitalmente).
 
 Licenca: GPL (codigo). OpenAL Soft (OpenAL32.dll) e LGPL. ZMusic (zmusiclite.dll) e GPL.
+O raze.exe inclui o MongoDB C Driver (Apache 2.0) e a libcurl (licenca curl).
