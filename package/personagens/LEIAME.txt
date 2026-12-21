@@ -61,14 +61,87 @@ personagens do jogo eles substituem.
    - Outras opções: zadd (sobe/desce o modelo), shade (mais claro/escuro), e
      skin { pal 0 file "textura.png" } para trocar a textura.
 
-3. Ações de todos os personagens (do GAME.CON do Duke Nukem 3D Atomic)
+3. Personagem jogável: escolher no menu quem você joga
+   Em "Novo jogo", depois do episódio, aparece a tela "Escolha o personagem"
+   com o Duke e cada personagem jogável do personagens.def. O escolhido
+   substitui o Duke: em terceira pessoa (tecla F7), nos espelhos e no
+   multijogador, e também as mãos e a arma na tela, se você quiser.
+   A escolha fica salva. No console (tecla ~) também dá: personagem "Nome"
+   (personagem "" volta ao Duke).
+
+   Para um modelo virar personagem jogável, ponha a linha personagem "Nome"
+   no bloco dele e ligue os tiles do Duke (1405 a 1522 e 1780 a 1805). O
+   montador.html faz isso: escolha "Duke (jogador)" e dê um nome no menu.
+
+   model "heroi/heroi.glb"
+   {
+       personagem "Heroi"     // nome que aparece no menu (de preferência sem acento)
+       scale 1.0
+       frame { name "Idle" tile0 1405 tile1 1522 }
+       frame { name "Idle" tile0 1780 tile1 1805 }   // nadando
+       action "PSTAND"    "Idle"
+       action "PWALK"     "Walk"
+       action "PRUN"      "Run"
+       action "PJUMPING"  "Jump"
+       action "PDUCKING"  "Crouch"
+       action "PLYINGDEAD" "Death:once"
+
+       // Mãos e arma na tela (primeira pessoa). Opcional: sem este bloco a
+       // tela continua com as mãos e armas do Duke.
+       primeirapessoa
+       {
+           posicao -3 0 -40   // para frente, para a direita, para cima, a partir
+                              // dos olhos (unidades do jogo; o Duke tem uns 48 de altura)
+           altura 48          // altura do modelo inteiro (ou: escala N)
+           giro 0             // gira o modelo (graus)
+           inclinacao 0       // inclina para cima/baixo (graus)
+           esconder "Head"    // osso escondido junto com o que está preso nele
+                              // (a cabeça tapa a visão). Pode repetir a linha.
+
+           // arma "ARMA" "animação parado" "animação atirando"
+           arma "PISTOL"   "Pistol_Idle"  "Pistol_Shoot:once"
+           arma "SHOTGUN"  "Rifle_Idle"   "Rifle_Shoot:once"
+           arma "*"        "Idle"         "Shoot:once"   // qualquer outra arma
+           arma "CHUTE"    "Kick:once"                   // chute rápido (tecla de chute)
+       }
+   }
+
+   - Personagens com o mesmo nome em blocos diferentes são o mesmo personagem.
+     Dá para usar um modelo para o corpo e outro só para as mãos: o bloco do
+     modelo das mãos também leva personagem "Heroi" e o primeirapessoa.
+   - O modelo da primeira pessoa pode ser o mesmo do corpo (o jeito mais
+     simples, com a arma presa na mão e a cabeça escondida) ou um modelo só de
+     braços, como nos jogos de tiro atuais.
+   - Nomes das armas: KNEE (chute/soco), PISTOL, SHOTGUN, CHAINGUN, RPG,
+     PIPEBOMB, SHRINKER, DEVASTATOR, TRIPBOMB, FREEZER, DETONATOR, EXPANDER,
+     FLAMETHROWER (World Tour), CHUTE (chute rápido) e * (qualquer arma).
+     Armas que não estão na lista (e sem "*") aparecem como no jogo original.
+   - A animação "atirando" começa a cada tiro; com :once ela para no último
+     quadro até a arma voltar ao normal.
+   - Encolhido (shrinker) e as animações especiais do Duke (soco, mão na
+     porta, chave) continuam 2D.
+
+   Ajuste da posição das mãos com o jogo aberto, pelo console (tecla ~):
+     pp_frente 5        (para frente; negativo vai para trás)
+     pp_direita -2      (para a direita; negativo vai para a esquerda)
+     pp_cima 3          (para cima)
+     pp_tamanho 1.2     (aumenta 20%)
+     pp_giro 10         (gira em graus)
+     pp_inclinacao -5   (inclina)
+     pp_mostrar         (mostra as linhas prontas para copiar no .def)
+   Esses ajustes somam com o que está no .def e não ficam salvos: quando
+   achar a posição boa, digite pp_mostrar e copie as linhas para o .def.
+
+4. Ações de todos os personagens (do GAME.CON do Duke Nukem 3D Atomic)
    Para cada personagem: o tile base, o intervalo de tiles para a linha
    "frame" e as ações que podem ir em "action". Ao lado de cada ação, os tiles
    que ela mostra no jogo original e o que ela é.
    Ações que não estiverem no seu .def usam a animação da linha "frame".
 
-   Duke (jogador) - tile base 1405, tiles 1405 a 1805
-   (no .def: frame { name "Idle" tile0 1405 tile1 1805 })
+   Duke (jogador) - tile base 1405, tiles 1405 a 1522 e 1780 a 1805
+   (no .def, duas linhas, porque no meio estão o Tubarão e o Lizard Trooper:
+    frame { name "Idle" tile0 1405 tile1 1522 }
+    frame { name "Idle" tile0 1780 tile1 1805 })
      PAKICKING              1445-1450  chutando
      PCRAWLING              1491-1501  rastejando agachado
      PDUCKING               1491       agachado
@@ -246,7 +319,7 @@ personagens do jogo eles substituem.
    - A Alien Queen tem uma variante parada (BOSS4STAYPUT, tile base 4741) que
      usa as mesmas ações da BOSS4.
    - O Duke (jogador) só aparece em terceira pessoa, no multijogador e em
-     espelhos.
+     espelhos. Para trocar também as mãos, veja o item 3.
    - Lista gerada a partir do script original do jogo. Mods que trocam o
      GAME.CON podem ter outras ações.
 
@@ -254,14 +327,14 @@ personagens do jogo eles substituem.
    depois a armadura em Pose Mode com o osso da mão ativo, Ctrl+P > Bone) e
    exporte tudo no mesmo .glb. A arma acompanha a animação da mão.
 
-4. Se o modelo aparecer virado para o lado errado ou espelhado
+5. Se o modelo aparecer virado para o lado errado ou espelhado
    Abra o console (tecla ~) e teste:
      r_glb_yawoffset 90      (gira todos os modelos; tente 90, 180, -90)
      r_glb_mirror 0          (desliga o espelhamento)
      r_glb 0                 (desliga os modelos GLB e volta aos sprites)
    Esses valores ficam salvos. Me avise qual combinação ficou certa.
 
-5. Créditos do exemplo
+6. Créditos do exemplo
    exemplo/CesiumMan.glb: "Cesium Man" de Cesium, licença CC BY 4.0
    (https://creativecommons.org/licenses/by/4.0/), do repositório
    KhronosGroup/glTF-Sample-Assets. O logotipo Cesium é marca da Cesium.

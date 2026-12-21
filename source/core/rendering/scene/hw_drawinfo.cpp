@@ -38,6 +38,9 @@
 #include "hw_bonebuffer.h"
 
 EXTERN_CVAR(Bool, r_glb)
+extern bool hw_hudModelWanted;
+void PrepareHudModel(HWDrawInfo* di);
+void DrawHudModel(HWDrawInfo* di, FRenderState& state);
 #include "hw_vrmodes.h"
 #include "hw_clipper.h"
 #include "v_draw.h"
@@ -472,6 +475,13 @@ void HWDrawInfo::CreateScene(bool portal)
 	}
 
 
+	// raze-duke3d: first person model of the playable character (main view only)
+	if (hw_hudModelWanted && !portal)
+	{
+		hw_hudModelWanted = false;
+		PrepareHudModel(this);
+	}
+
 	screen->mBones->Unmap();
 	screen->mLights->Unmap();
 	screen->mVertexData->Unmap();
@@ -650,6 +660,7 @@ void HWDrawInfo::RenderPortal(HWPortal *p, FRenderState &state, bool usestencil)
 void HWDrawInfo::EndDrawScene(FRenderState &state)
 {
 	state.EnableFog(false);
+	DrawHudModel(this, state);
 
 #if 0
 	// [BB] HUD models need to be rendered here. 

@@ -29,7 +29,11 @@ export function blocosModel(linhas) {
 	return res;
 }
 
-const cruza = (b, p) => b.faixas.some(([a, z]) => a <= p.tile1 && z >= p.tile0);
+// p.faixas: [[t0, t1]] (ou p.tile0/p.tile1). Blocos de personagem jogável
+// (com linha personagem) não brigam com os outros: só valem quando escolhidos.
+const faixasDe = (p) => p.faixas || [[p.tile0, p.tile1]];
+const ehJogavel = (b) => /^\s*personagem\s+"/m.test(b.corpo);
+const cruza = (b, p) => !ehJogavel(b) && b.faixas.some(([a, z]) => faixasDe(p).some(([t0, t1]) => a <= t1 && z >= t0));
 
 function marcador(linhas, p) {
 	const a = linhas.findIndex((l) => l.trim() === inicio(p));
@@ -52,7 +56,7 @@ export function atualizarDef(texto, bloco, p) {
 	}
 	const comentados = [];
 	for (const b of blocosModel(linhas)) {
-		if (!cruza(b, p)) continue;
+		if (p.personagem || !cruza(b, p)) continue;
 		comentados.push(b.modelo);
 		for (let i = b.ini; i <= b.fim; i++) linhas[i] = '// ' + linhas[i];
 	}
@@ -75,6 +79,7 @@ export function lerBloco(texto, p) {
 	const mk = marcador(linhas, p);
 	let corpo;
 	if (mk) corpo = linhas.slice(mk[0], mk[1] + 1).map(semComentario).join('\n');
+	else if (p.personagem) corpo = blocosModel(linhas).find((b) => b.corpo.match(/^\s*personagem\s+"([^"]*)"/m)?.[1].toLowerCase() === p.personagem.toLowerCase())?.corpo;
 	else corpo = blocosModel(linhas).find((b) => cruza(b, p))?.corpo;
 	if (!corpo) return null;
 	const modelo = corpo.match(/model\s+"([^"]*)"/)?.[1];
@@ -86,5 +91,19 @@ export function lerBloco(texto, p) {
 		zadd: num(/\bzadd\s+([-\d.]+)/),
 		padrao: corpo.match(/frame\s*\{[^}]*?name\s+"([^"]*)"/)?.[1],
 		acoes: [...corpo.matchAll(/\baction\s+"([^"]+)"\s+"([^"]+)"/g)].map((x) => [x[1], x[2]]),
+		maos: lerPrimeiraPessoa(corpo),
+	};
+}
+
+// Bloco primeirapessoa: a linha arma "*" (ou a primeira arma) e o osso escondido.
+function lerPrimeiraPessoa(corpo) {
+	const m = corpo.match(/\bprimeirapessoa\s*\{([^}]*)\}/);
+	if (!m) return null;
+	const armas = [...m[1].matchAll(/\barma\s+"([^"]*)"\s+"([^"]*)"(?:\s+"([^"]*)")?/g)];
+	const arma = armas.find((x) => x[1] === '*') || armas[0];
+	return {
+		parado: arma?.[2] || '',
+		atirando: arma?.[3] || '',
+		osso: m[1].match(/\besconder\s+"([^"]*)"/)?.[1] || '',
 	};
 }

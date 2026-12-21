@@ -87,7 +87,12 @@ public:
 
 	// Writes NumBones() matrices (16 floats each) for clip at time seconds.
 	// clip < 0 gives the rest pose. Time is clamped to the clip's range.
-	void Pose(int clip, float time, float* outMatrices) const;
+	// hiddenNodes (optional): nodes collapsed to a point together with
+	// everything below them, e.g. the head when the model is seen from inside.
+	void Pose(int clip, float time, float* outMatrices, const std::vector<int>* hiddenNodes = nullptr) const;
+
+	// Finds a node (bone) by name (case insensitive). Returns -1 if not found.
+	int FindNode(const char* name) const;
 
 	// Number of distinct joint names: for diagnostics.
 	std::vector<std::string> nodeNames;

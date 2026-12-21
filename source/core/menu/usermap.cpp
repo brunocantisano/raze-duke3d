@@ -258,6 +258,8 @@ DEFINE_ACTION_FUNCTION(_UsermapMenu, StartMap)
 	NewGameStartupInfo.Episode = -1;
 	NewGameStartupInfo.Level = -1;
 	NewGameStartupInfo.Map = SetupUserMap(entry->filename.GetChars(), g_gameType & GAMEFLAG_DUKE ? "dethtoll.mid" : nullptr);
-	M_SetMenu(NAME_Skillmenu, INT_MAX);
+	bool HasCharacterMenu();
+	if (HasCharacterMenu()) M_SetMenu(FName("PersonagemMenu"), INT_MAX);
+	else M_SetMenu(NAME_Skillmenu, INT_MAX);
 	return 0;
 }

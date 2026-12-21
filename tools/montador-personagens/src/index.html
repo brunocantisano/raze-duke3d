@@ -66,6 +66,12 @@ details summary{cursor:pointer;color:var(--mute);font-size:13.5px}
       <select id="personagem" aria-label="Personagem do jogo"></select>
       <span class="hint" id="tiles"></span>
     </div>
+    <div id="jogavel" hidden style="margin-top:10px">
+      <div class="row">
+        <label>Nome no menu <input type="text" id="nomeJogavel" size="22" placeholder="ex.: Heroi" aria-label="Nome do personagem jogável no menu"></label>
+      </div>
+      <p class="hint">Com um nome, o modelo vira um <b>personagem jogável</b>: aparece em Novo jogo &gt; Escolha o personagem e só troca o Duke quando escolhido. Deixe vazio para trocar o Duke sempre. Use o mesmo nome para abrir ou salvar de novo.</p>
+    </div>
   </section>
 
   <section>
@@ -93,8 +99,24 @@ details summary{cursor:pointer;color:var(--mute);font-size:13.5px}
     <p class="hint">Preenchido sozinho pelos nomes das animações (Idle, Walk, Run, Shoot, Death...). Ajuste à vontade.</p>
   </section>
 
+  <section id="secaoMaos" hidden>
+    <h2><b>4</b>Mãos e arma na tela (primeira pessoa)</h2>
+    <label><input type="checkbox" id="maos"> Mostrar este modelo no lugar das mãos e armas do Duke</label>
+    <div id="maosOpcoes" hidden>
+      <div class="row" style="margin-top:8px">
+        <label>Parado <select id="maosParado"></select></label>
+        <label>Atirando <select id="maosAtirando"></select></label>
+        <label><input type="checkbox" id="maosUmaVez" checked> uma vez</label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label>Esconder o osso <select id="maosOsso"></select></label>
+        <span class="hint">a cabeça tapa a visão: escolha o osso dela.</span>
+      </div>
+      <p class="hint">Vale para todas as armas. Para animações diferentes por arma e para acertar a posição no jogo (console: pp_frente, pp_cima, pp_mostrar), veja o LEIAME.txt, item 3.</p>
+    </div>
+  </section>
   <section>
-    <h2><b>4</b>Salvar</h2>
+    <h2><b>5</b>Salvar</h2>
     <div class="row">
       <label>Arquivo <input type="text" id="saida" size="30" aria-label="Caminho do .glb dentro da pasta personagens"></label>
       <label>Escala <input type="number" id="escala" value="1.0" step="0.05" min="0.05" style="width:80px"></label>

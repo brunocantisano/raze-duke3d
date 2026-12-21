@@ -27,6 +27,8 @@ let base = null;		// fonte do modelo
 let mapa = {};			// ação -> { linha: id|0, umaVez, manual }
 let padrao = 0;			// id da linha da animação padrão (0 = nenhuma)
 let saidaEditada = false;
+// primeira pessoa (só para personagem jogável): animações por id de linha, osso escondido
+const maos = { ligado: false, parado: 0, atirando: 0, umaVez: true, osso: '', ossoManual: false };
 
 // ---------------------------------------------------------------- log
 
@@ -48,9 +50,22 @@ for (const [i, p] of PERSONAGENS.entries()) {
 $('personagem').value = PERSONAGENS.findIndex((p) => p.nome === 'Lizard Trooper');
 const personagem = () => PERSONAGENS[+$('personagem').value];
 
+const faixas = (p) => p.faixas || [[p.tile0, p.tile1]];
+const nomeJogavel = () => (personagem().jogavel ? $('nomeJogavel').value.trim().replace(/"/g, '') : '');
+
+// O que o bloco troca: o personagem do jogo, ou um personagem jogável com nome.
+// nome: o que vai nas linhas do marcador // >>> montador: <nome>
+function alvo() {
+	const p = personagem();
+	const nj = nomeJogavel();
+	return nj ? { ...p, nome: `${p.nome}: ${nj}`, personagem: nj, faixas: faixas(p) } : { ...p, faixas: faixas(p) };
+}
+
 function trocarPersonagem() {
 	const p = personagem();
-	$('tiles').textContent = `tiles ${p.tile0} a ${p.tile1}, ${p.acoes.length} ações`;
+	$('tiles').textContent = `tiles ${faixas(p).map(([a, b]) => `${a} a ${b}`).join(' e ')}, ${p.acoes.length} ações`;
+	$('jogavel').hidden = !p.jogavel;
+	$('secaoMaos').hidden = !p.jogavel;
 	if (!saidaEditada) $('saida').value = `${slug(p.nome)}/${slug(p.nome)}.glb`;
 	mapa = {};
 	for (const [a] of p.acoes) mapa[a] = { linha: 0, umaVez: false, manual: false };
@@ -61,6 +76,12 @@ function trocarPersonagem() {
 $('personagem').onchange = trocarPersonagem;
 $('saida').oninput = () => { saidaEditada = true; desenharBloco(); };
 $('escala').oninput = desenharBloco;
+$('nomeJogavel').oninput = () => {
+	const n = nomeJogavel() || personagem().nome;
+	if (!saidaEditada) $('saida').value = `${slug(n)}/${slug(n)}.glb`;
+	desenharMaos();
+	desenharBloco();
+};
 $('zadd').oninput = desenharBloco;
 
 // ---------------------------------------------------------------- arquivos
@@ -340,20 +361,54 @@ function nomeDaLinha(id) {
 	return linhas.find((l) => l.id === id && l.clip)?.nome || '';
 }
 
+// ---------------------------------------------------------------- primeira pessoa
+
+function ossosDaBase() {
+	const nomes = [];
+	base?.obj.traverse((o) => { if (o.isBone && o.name && !nomes.includes(o.name)) nomes.push(o.name); });
+	return nomes;
+}
+
+function desenharMaos() {
+	const temNome = !!nomeJogavel();
+	$('maos').disabled = !temNome;
+	$('maos').checked = maos.ligado && temNome;
+	$('maosOpcoes').hidden = !$('maos').checked;
+	$('maos').parentElement.title = temNome ? '' : 'Dê um nome no menu ao personagem (passo 1) para trocar as mãos.';
+	const clips = linhas.filter((l) => l.clip);
+	if (!clips.some((l) => l.id === maos.parado)) maos.parado = padrao || clips[0]?.id || 0;
+	if (maos.atirando && !clips.some((l) => l.id === maos.atirando)) maos.atirando = 0;
+	if (!maos.atirando) maos.atirando = clips.find((l) => /shoot|fire|tiro|atira/i.test(semAcento(l.nome)))?.id || 0;
+	$('maosParado').innerHTML = opcoesClips(maos.parado, 'pose parada (sem animação)');
+	$('maosAtirando').innerHTML = opcoesClips(maos.atirando, '(igual ao parado)');
+	$('maosUmaVez').checked = maos.umaVez;
+	const ossos = ossosDaBase();
+	if (!maos.ossoManual && !ossos.includes(maos.osso)) maos.osso = ossos.find((n) => /head|cabe/i.test(n)) || '';
+	$('maosOsso').innerHTML = '<option value="">(nenhum)</option>' + ossos
+		.map((n) => `<option value="${esc(n)}" ${n === maos.osso ? 'selected' : ''}>${esc(n)}</option>`).join('');
+}
+$('maos').onchange = () => { maos.ligado = $('maos').checked; desenharMaos(); desenharBloco(); };
+$('maosParado').onchange = () => { maos.parado = +$('maosParado').value; desenharBloco(); if (maos.parado) tocar(maos.parado); };
+$('maosAtirando').onchange = () => { maos.atirando = +$('maosAtirando').value; desenharBloco(); if (maos.atirando) tocar(maos.atirando); };
+$('maosUmaVez').onchange = () => { maos.umaVez = $('maosUmaVez').checked; desenharBloco(); };
+$('maosOsso').onchange = () => { maos.osso = $('maosOsso').value; maos.ossoManual = true; desenharBloco(); };
+
 function textoBloco() {
 	const p = personagem();
+	const a = alvo();
 	const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
 	const escala = num($('escala').value, 1);
 	const zadd = num($('zadd').value, 0);
 	const out = [
-		`// >>> montador: ${p.nome}`,
+		`// >>> montador: ${a.nome}`,
 		'// Gerado pelo montador.html. Para mudar, abra este personagem de novo no montador.',
 		`model "${$('saida').value.trim()}"`,
 		'{',
+		...(a.personagem ? [`    personagem "${a.personagem}"`] : []),
 		`    scale ${escala.toFixed(Math.max(1, (String(escala).split('.')[1] || '').length))}`,
 	];
 	if (zadd) out.push(`    zadd ${zadd}`);
-	out.push(`    frame { name "${nomeDaLinha(padrao) || 'rest'}" tile0 ${p.tile0} tile1 ${p.tile1} }`);
+	for (const [t0, t1] of a.faixas) out.push(`    frame { name "${nomeDaLinha(padrao) || 'rest'}" tile0 ${t0} tile1 ${t1} }`);
 	const acoes = p.acoes.filter(([a]) => mapa[a]?.linha && nomeDaLinha(mapa[a].linha));
 	if (acoes.length) out.push('');
 	const larg = Math.max(0, ...acoes.map(([a]) => a.length)) + 2;
@@ -361,7 +416,14 @@ function textoBloco() {
 		const m = mapa[a];
 		out.push(`    action ${`"${a}"`.padEnd(larg + 1)} "${nomeDaLinha(m.linha)}${m.umaVez ? ':once' : ''}"`);
 	}
-	out.push('}', `// <<< montador: ${p.nome}`);
+	if (a.personagem && maos.ligado) {
+		const parado = nomeDaLinha(maos.parado) || 'rest';
+		const atirando = nomeDaLinha(maos.atirando);
+		out.push('', '    primeirapessoa', '    {', '        posicao -3 0 -40', '        altura 48');
+		if (maos.osso) out.push(`        esconder "${maos.osso}"`);
+		out.push(`        arma "*" "${parado}"${atirando ? ` "${atirando}${maos.umaVez ? ':once' : ''}"` : ''}`, '    }');
+	}
+	out.push('}', `// <<< montador: ${a.nome}`);
 	return out.join('\n');
 }
 
@@ -373,6 +435,7 @@ function desenharTudo() {
 	desenharClips();
 	desenharMateriais();
 	desenharAcoes();
+	desenharMaos();
 	desenharBloco();
 	$('salvar').disabled = $('baixar').disabled = !base;
 }
@@ -586,7 +649,7 @@ $('salvar').onclick = async () => {
 		const antigo = await lerTexto(dir, 'personagens.def');
 		if (antigo === null) log(`Não achei personagens.def em "${dir.name}": vou criar um. Confira se é a pasta personagens ao lado do raze.exe.`, 'err');
 		else await gravar(dir, 'personagens.def.bak', antigo);
-		const r = atualizarDef(antigo ?? '', textoBloco(), personagem());
+		const r = atualizarDef(antigo ?? '', textoBloco(), alvo());
 		await gravar(dir, 'personagens.def', r.texto);
 		log(`personagens.def ${r.substituido ? 'atualizado (bloco deste personagem trocado)' : 'com o bloco novo no fim'}.`, 'ok');
 		for (const c of r.comentados) log(`Bloco antigo de "${c}" usava os mesmos tiles e foi comentado com //.`);
@@ -626,9 +689,9 @@ $('abrir').onclick = async () => {
 	if (!dir) return;
 	const def = await lerTexto(dir, 'personagens.def');
 	if (def === null) { log(`Não achei personagens.def em "${dir.name}".`, 'err'); return; }
-	const p = personagem();
+	const p = alvo();
 	const b = lerBloco(def, p);
-	if (!b) { log(`O personagens.def não tem nenhum modelo para ${p.nome} (tiles ${p.tile0}-${p.tile1}). Escolha outro personagem no passo 1.`, 'err'); return; }
+	if (!b) { log(p.personagem ? `O personagens.def não tem o personagem jogável "${p.personagem}". Confira o nome no passo 1.` : `O personagens.def não tem nenhum modelo para ${p.nome} (tiles ${p.tile0}-${p.tile1}). Escolha outro personagem no passo 1.`, 'err'); return; }
 	let arq;
 	try {
 		let d = dir;
@@ -655,6 +718,16 @@ $('abrir').onclick = async () => {
 		if (!(a in mapa)) continue;
 		const [n, flag] = anim.split(':');
 		mapa[a] = { linha: porNome(n), umaVez: /^once$/i.test(flag || ''), manual: true };
+	}
+	maos.ligado = !!b.maos;
+	if (b.maos) {
+		const [np, , ] = (b.maos.parado || '').split(':');
+		const [na, fa] = (b.maos.atirando || '').split(':');
+		maos.parado = porNome(np || '');
+		maos.atirando = porNome(na || '');
+		maos.umaVez = !b.maos.atirando || /^once$/i.test(fa || '');
+		maos.osso = b.maos.osso || '';
+		maos.ossoManual = true;
 	}
 	desenharTudo();
 	log(`Aberto: ${b.modelo}, ${linhas.filter((l) => l.clip).length} animação(ões). Arraste mais FBX para acrescentar e salve de novo.`, 'ok');

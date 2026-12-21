@@ -55,10 +55,68 @@ struct ModelTileFrame
 
 
 
+// raze-duke3d: first person ("hands") model of a playable character.
+struct FirstPersonWeapon
+{
+	int idleFrame = -1;		// model frame codes, -1 = not set
+	int fireFrame = -1;
+};
+
+struct FirstPersonModel
+{
+	int modelid = -1;		// index into modelDescs, -1 = none
+	FVector3 position = { -3, 0, -40 };	// forward, right, up from the eye, in game units
+	float height = 48;		// rest pose height in game units (used when scale is 0)
+	float scale = 0;		// game units per model unit, 0 = use height
+	float yaw = 0, pitch = 0;	// extra rotation in degrees
+	TArray<FString> hiddenBones;
+	TMap<FName, FirstPersonWeapon> weapons;	// weapon name -> animations, "*" = any weapon
+};
+
+// raze-duke3d: a character the player can choose to play as (see the
+// 'personagem' command in personagens.def). Its tile frames replace the
+// global ones while it is the active character.
+struct PlayableCharacter
+{
+	FString name;
+	TMap<unsigned, ModelTileFrame> frames;
+	FirstPersonModel firstPerson;
+};
+
+// raze-duke3d: filled in by the game's weapon drawer for every frame in which
+// the first person model of the active character should replace the 2D weapon.
+// The renderer draws it on top of the 3D scene and clears 'active' afterwards.
+struct HudModelRequest
+{
+	bool active = false;
+	int frameCode = 0;		// animation to play (see FGLTFModel::FindFrame)
+	FVector2 offset;		// weapon bob/lowering in 320x200 screen pixels (+y = down)
+	int shade = 0;
+	int palette = 0;
+	struct sectortype* sector = nullptr;
+};
+inline HudModelRequest hudModelRequest;
+
 struct ModelManager
 {
 	TArray<ModelDescriptor> modelDescs;
 	TMap<unsigned, ModelTileFrame> frameMap;
+
+	// raze-duke3d: playable characters
+	TArray<PlayableCharacter> characters;
+	int activeCharacter = -1;
+	FString wantedCharacter;
+	int FindCharacter(const char* name) const;
+	PlayableCharacter* AddCharacter(const char* name);
+	void SelectCharacter(const char* name);
+	PlayableCharacter* ActiveCharacter() { return (unsigned)activeCharacter < characters.Size() ? &characters[activeCharacter] : nullptr; }
+	// frame code of the first person animation for a weapon, -1 if the active
+	// character has no first person model or nothing for that weapon.
+	int FirstPersonFrame(FName weapon, bool firing, bool anyWeapon = true);
+
+	// While a model block of a character is parsed, the tile frames it
+	// defines are collected here instead of going live.
+	TMap<unsigned, ModelTileFrame>* collectFrames = nullptr;
 
 	// Models are keyed by Build tile number. .DEF files are parsed before the
 	// tiles get their texture IDs, so texture IDs cannot be used as keys.
@@ -85,11 +143,16 @@ struct ModelManager
 	int UndefineModel(int modelid);
 	bool CheckModel(FTextureID tilenum, int pal)
 	{
-		return frameMap.CheckKey(FrameMapKey(tilenum, pal)) != nullptr;
+		return GetModel(tilenum, pal) != nullptr;
 	}
 	ModelTileFrame* GetModel(FTextureID tilenum, int pal)
 	{
-		return frameMap.CheckKey(FrameMapKey(tilenum, pal));
+		auto key = FrameMapKey(tilenum, pal);
+		if (auto ch = ActiveCharacter())
+		{
+			if (auto f = ch->frames.CheckKey(key)) return f;
+		}
+		return frameMap.CheckKey(key);
 	}
 };
 

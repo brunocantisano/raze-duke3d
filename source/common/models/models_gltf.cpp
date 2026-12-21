@@ -192,7 +192,7 @@ int FGLTFModel::FindFrame(const char* name, bool nodefault)
 //
 //===========================================================================
 
-void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones) const
+void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones, const std::vector<int>* hiddenNodes) const
 {
 	int clip = -1;
 	float t = 0;
@@ -212,7 +212,7 @@ void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bon
 
 	int n = rig.NumBones();
 	TArray<float> mats(n * 16, true);
-	rig.Pose(clip, t, mats.Data());
+	rig.Pose(clip, t, mats.Data(), hiddenNodes);
 	bones.Resize(n);
 	for (int i = 0; i < n; i++) bones[i].loadMatrix(&mats[i * 16]);
 }

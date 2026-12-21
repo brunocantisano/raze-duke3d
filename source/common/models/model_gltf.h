@@ -26,8 +26,10 @@ public:
 
 	// Bone matrices for a frame code (see above) at animTime seconds since the
 	// animation started.
-	void CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones) const;
+	// hiddenNodes: bones collapsed together with their children (see GltfRig::Rig::Pose).
+	void CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones, const std::vector<int>* hiddenNodes = nullptr) const;
 	int NumBones() const { return rig.NumBones(); }
+	int FindBone(const char* name) const { return rig.FindNode(name); }
 
 	// Rest pose bounds in model space (glTF: +Y up).
 	FVector3 BoundsMin() const { return FVector3(rig.boundsMin[0], rig.boundsMin[1], rig.boundsMin[2]); }

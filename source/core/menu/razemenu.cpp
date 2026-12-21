@@ -66,6 +66,9 @@
 #include "gi.h"
 #include "raze_music.h"
 #include "razefont.h"
+#include "models/modeldata.h"
+EXTERN_CVAR(String, personagem)
+bool HasCharacterMenu();
 
 EXTERN_CVAR(Int, cl_gfxlocalization)
 EXTERN_CVAR(Bool, m_quickexit)
@@ -131,6 +134,26 @@ bool M_SetSpecialMenu(FName& menu, int param)
 		m->Destroy();
 	}
 #endif
+
+	// raze-duke3d: character selection between the episode and skill menus
+	static const FName NAME_PersonagemMenu("PersonagemMenu"), NAME_EscolherPersonagem("EscolherPersonagem");
+	if (menu == NAME_PersonagemMenu)
+	{
+		if (param != INT_MAX)	// sent from the episode menu
+		{
+			NewGameStartupInfo.Map = nullptr;
+			NewGameStartupInfo.Episode = param;
+			NewGameStartupInfo.Level = 0;
+		}
+		return true;
+	}
+	if (menu == NAME_EscolherPersonagem)
+	{
+		personagem = (unsigned)param < modelManager.characters.Size() ? modelManager.characters[param].name.GetChars() : "";
+		menu = NAME_Skillmenu;
+		NewGameStartupInfo.Skill = gDefaultSkill;
+		return true;
+	}
 
 	switch (menu.GetIndex())
 	{
@@ -390,6 +413,40 @@ static DMenuItemBase* CreateCustomListMenuItemText(double x, double y, int heigh
 //=============================================================================
 extern TArray<VolumeRecord> volumes;
 
+//=============================================================================
+//
+// raze-duke3d: the character menu lists the original player and every
+// character ('personagem') found in personagens.def.
+//
+//=============================================================================
+
+bool HasCharacterMenu()
+{
+	return isDukeEngine() && modelManager.characters.Size() > 0;
+}
+
+static void BuildCharacterMenu()
+{
+	if (!HasCharacterMenu()) return;
+	DMenuDescriptor** desc = MenuDescriptors.CheckKey(FName("PersonagemMenu"));
+	if (desc == nullptr || !(*desc)->IsKindOf(RUNTIME_CLASS(DListMenuDescriptor))) return;
+	DListMenuDescriptor* ld = static_cast<DListMenuDescriptor*>(*desc);
+
+	unsigned count = modelManager.characters.Size() + 1;
+	double spacing = ld->mLinespacing;
+	if (count > 7) spacing = max(10., 140. / count);	// keep everything on screen
+	int preadded = ld->mItems.Size();
+	double y = ld->mYpos;
+	for (unsigned i = 0; i < count; i++)
+	{
+		const char* name = i == 0 ? "Duke" : modelManager.characters[i - 1].name.GetChars();
+		auto it = CreateCustomListMenuItemText(ld->mXpos, y, (int)spacing, name[0], name, ld->mFont, CR_UNTRANSLATED, 0, FName("EscolherPersonagem"), int(i) - 1);
+		ld->mItems.Push(it);
+		y += spacing;
+	}
+	ld->mSelectedItem = preadded + max(0, modelManager.activeCharacter + 1);
+}
+
 static void BuildEpisodeMenu()
 {
 	// Build episode menu
@@ -416,7 +473,7 @@ static void BuildEpisodeMenu()
 			{
 				bool isShareware = ((g_gameType & GAMEFLAG_DUKE) && (g_gameType & GAMEFLAG_SHAREWARE) && (vol.flags & VF_SHAREWARELOCK));
 				auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, vol.name[0],
-					vol.name.GetChars(), ld->mFont, CR_UNTRANSLATED, int(isShareware), NAME_Skillmenu, vol.index); // font colors are not used, so hijack one for the shareware flag.
+					vol.name.GetChars(), ld->mFont, CR_UNTRANSLATED, int(isShareware), HasCharacterMenu() ? FName("PersonagemMenu") : FName(NAME_Skillmenu), vol.index); // font colors are not used, so hijack one for the shareware flag.
 
 				y += ld->mLinespacing;
 				ld->mItems.Push(it);
@@ -445,6 +502,8 @@ static void BuildEpisodeMenu()
 		}
 		if (popped) ld->mItems.Push(popped);
 	}
+
+	BuildCharacterMenu();
 
 	// Build skill menu
 	int addedSkills = 0;

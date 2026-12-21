@@ -36,6 +36,7 @@ source as it is released.
 #include "global.h"
 #include "dukeactor.h"
 #include "buildtiles.h"
+#include "models/modeldata.h"
 
 BEGIN_DUKE_NS 
 
@@ -221,6 +222,7 @@ void displayweapon_d(DDukePlayer* const p, double interpfrac)
 {
 	int pal, pal2;
 	const auto pact = p->GetActor();
+	hudModelRequest.active = false;
 
 	if (p->newOwner != nullptr || ud.cameraactor != nullptr || p->over_shoulder_on > 0 || (pact->spr.pal != 1 && pact->spr.extra <= 0))
 		return;
@@ -282,6 +284,35 @@ void displayweapon_d(DDukePlayer* const p, double interpfrac)
 	// onevent should go here..
 	// rest of code should be moved to CON..
 	int quick_kick = 14 - p->quick_kick;
+
+	// raze-duke3d: the playable character's first person model replaces the weapon
+	if (pact->spr.scale.X >= 0.625)
+	{
+		static const char* const weaponNames[] = { "KNEE", "PISTOL", "SHOTGUN", "CHAINGUN", "RPG", "PIPEBOMB", "SHRINKER",
+			"DEVASTATOR", "TRIPBOMB", "FREEZER", "DETONATOR", "EXPANDER", "FLAMETHROWER" };
+		int code = (unsigned)cw < countof(weaponNames) ? modelManager.FirstPersonFrame(FName(weaponNames[cw]), *kb > 0) : -1;
+		if (code >= 0)
+		{
+			bool kicking = quick_kick != 14 || p->last_quick_kick;
+			int kickcode = kicking ? modelManager.FirstPersonFrame(FName("CHUTE"), true, false) : -1;
+			hudModelRequest.active = true;
+			hudModelRequest.frameCode = kickcode >= 0 ? kickcode : code;
+			hudModelRequest.offset = FVector2(float(offsets.X), float(offsets.Y + 80));
+			hudModelRequest.shade = shade;
+			hudModelRequest.palette = pal;
+			hudModelRequest.sector = p->cursector;
+
+			// no kick animation in the model: show the game's own leg
+			if (kicking && kickcode < 0)
+			{
+				if (quick_kick < 5 || quick_kick > 9)
+					hud_drawpal(80 + offsets.X, 250 + offsets.Y, "KNEE", shade, o | 4, pal2, angle);
+				else
+					hud_drawpal(160 - 16 + offsets.X, 214 + offsets.Y, "KNEE1", shade, o | 4, pal2, angle);
+			}
+			return;
+		}
+	}
 
 	if (quick_kick != 14 || p->last_quick_kick)
 	{
