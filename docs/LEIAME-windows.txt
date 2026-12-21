@@ -20,7 +20,7 @@ Personagens 3D (.glb):
    - A pasta "personagens" ao lado do raze.exe e carregada automaticamente.
    - Ela ja vem com um exemplo que troca o Lizard Trooper por um boneco 3D animado.
    - Veja personagens\LEIAME.txt para usar os seus proprios modelos.
-   - Personagem jogavel: em Novo jogo, depois do episodio, escolha com quem jogar
+   - Personagem jogavel: em Novo jogo, depois da dificuldade, escolha com quem jogar
      (o exemplo traz o "Cesium Man"). Ele aparece em terceira pessoa (F7), nos
      espelhos e, se o .def mandar, no lugar das maos e armas na tela.
 

@@ -28,7 +28,7 @@ model "exemplo/CesiumMan.glb"
 }
 
 // EXEMPLO 2: o "Cesium Man" como personagem jogável. Ele aparece no menu
-// "Escolha o personagem" (Novo jogo, depois do episódio). Escolhido, ele
+// "Escolha o personagem" (Novo jogo, depois da dificuldade). Escolhido, ele
 // substitui o Duke em terceira pessoa (F7) e nos espelhos, e ele aparece na
 // tela no lugar das mãos do Duke (ele não tem arma, é só teste).
 // Para tirar o exemplo do menu, apague ou comente o bloco abaixo.

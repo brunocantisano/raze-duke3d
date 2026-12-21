@@ -135,24 +135,23 @@ bool M_SetSpecialMenu(FName& menu, int param)
 	}
 #endif
 
-	// raze-duke3d: character selection between the episode and skill menus
+	// raze-duke3d: character selection after the skill menu
 	static const FName NAME_PersonagemMenu("PersonagemMenu"), NAME_EscolherPersonagem("EscolherPersonagem");
 	if (menu == NAME_PersonagemMenu)
 	{
-		if (param != INT_MAX)	// sent from the episode menu
-		{
-			NewGameStartupInfo.Map = nullptr;
-			NewGameStartupInfo.Episode = param;
-			NewGameStartupInfo.Level = 0;
-		}
+		NewGameStartupInfo.Skill = param;	// sent from the skill menu
 		return true;
 	}
 	if (menu == NAME_EscolherPersonagem)
 	{
 		personagem = (unsigned)param < modelManager.characters.Size() ? modelManager.characters[param].name.GetChars() : "";
-		menu = NAME_Skillmenu;
-		NewGameStartupInfo.Skill = gDefaultSkill;
-		return true;
+		if (DoStartGame(NewGameStartupInfo))
+		{
+			M_ClearMenus();
+			auto vol = FindVolume(NewGameStartupInfo.Episode);
+			if (vol) STAT_StartNewGame(vol->name.GetChars(), NewGameStartupInfo.Skill);
+		}
+		return false;
 	}
 
 	switch (menu.GetIndex())
@@ -473,7 +472,7 @@ static void BuildEpisodeMenu()
 			{
 				bool isShareware = ((g_gameType & GAMEFLAG_DUKE) && (g_gameType & GAMEFLAG_SHAREWARE) && (vol.flags & VF_SHAREWARELOCK));
 				auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, vol.name[0],
-					vol.name.GetChars(), ld->mFont, CR_UNTRANSLATED, int(isShareware), HasCharacterMenu() ? FName("PersonagemMenu") : FName(NAME_Skillmenu), vol.index); // font colors are not used, so hijack one for the shareware flag.
+					vol.name.GetChars(), ld->mFont, CR_UNTRANSLATED, int(isShareware), NAME_Skillmenu, vol.index); // font colors are not used, so hijack one for the shareware flag.
 
 				y += ld->mLinespacing;
 				ld->mItems.Push(it);
@@ -525,7 +524,8 @@ static void BuildEpisodeMenu()
 		{
 			if (gSkillNames[i].IsNotEmpty())
 			{
-				auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, gSkillNames[i][0], gSkillNames[i].GetChars(), ld->mFont, CR_UNTRANSLATED, 0, NAME_Startgame, i);
+				// raze-duke3d: with playable characters, the character menu comes next
+				auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, gSkillNames[i][0], gSkillNames[i].GetChars(), ld->mFont, CR_UNTRANSLATED, 0, HasCharacterMenu() ? FName("PersonagemMenu") : FName(NAME_Startgame), i);
 				y += ld->mLinespacing;
 				ld->mItems.Push(it);
 				addedSkills++;
@@ -534,7 +534,7 @@ static void BuildEpisodeMenu()
 		if (addedSkills == 0)
 		{
 			// Need to add one item with the default skill so that the menu does not break.
-			auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, 0, "", ld->mFont, 0, 0, NAME_Startgame, gDefaultSkill);
+			auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, 0, "", ld->mFont, 0, 0, HasCharacterMenu() ? FName("PersonagemMenu") : FName(NAME_Startgame), gDefaultSkill);
 			ld->mItems.Push(it);
 		}
 		if (addedSkills == 1)
@@ -810,4 +810,5 @@ DEFINE_ACTION_FUNCTION(_PlayerMenu, DrawPlayerSprite)
 	gi->DrawPlayerSprite(DVector2(0.,0.), selected);
 	return 0;
 }
+
 

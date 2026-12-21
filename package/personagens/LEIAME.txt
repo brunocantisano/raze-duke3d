@@ -62,7 +62,7 @@ personagens do jogo eles substituem.
      skin { pal 0 file "textura.png" } para trocar a textura.
 
 3. Personagem jogável: escolher no menu quem você joga
-   Em "Novo jogo", depois do episódio, aparece a tela "Escolha o personagem"
+   Em "Novo jogo", depois do episódio e da dificuldade, aparece a tela "Escolha o personagem"
    com o Duke e cada personagem jogável do personagens.def. O escolhido
    substitui o Duke: em terceira pessoa (tecla F7), nos espelhos e no
    multijogador, e também as mãos e a arma na tela, se você quiser.
