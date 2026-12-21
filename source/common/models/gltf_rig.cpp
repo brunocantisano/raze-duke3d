@@ -521,7 +521,7 @@ static void SampleChannel(const Channel& ch, float time, float* out)
 	}
 }
 
-void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<int>* hiddenNodes) const
+void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<int>* hiddenNodes, std::vector<float>* outGlobals) const
 {
 	size_t n = nodes.size();
 	std::vector<float> t(n * 3), r(n * 4), s(n * 3);
@@ -567,6 +567,8 @@ void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<
 		}
 	}
 
+	if (outGlobals) *outGlobals = global;
+
 	if (hiddenNodes && !hiddenNodes->empty())
 	{
 		// A hidden node and everything below it shrink to the hidden node's
@@ -590,6 +592,17 @@ void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<
 	{
 		MatMul(&global[bones[b].node * 16], bones[b].inverseBind, outMatrices + b * 16);
 	}
+}
+
+bool Rig::NodePosition(int clip, float time, int node, float out[3]) const
+{
+	if (node < 0 || node >= (int)nodes.size()) return false;
+	std::vector<float> mats(std::max<size_t>(bones.size(), 1) * 16), globals;
+	Pose(clip, time, mats.data(), nullptr, &globals);
+	out[0] = globals[node * 16 + 12];
+	out[1] = globals[node * 16 + 13];
+	out[2] = globals[node * 16 + 14];
+	return true;
 }
 
 //===========================================================================

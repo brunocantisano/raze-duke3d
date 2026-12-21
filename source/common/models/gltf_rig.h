@@ -89,7 +89,10 @@ public:
 	// clip < 0 gives the rest pose. Time is clamped to the clip's range.
 	// hiddenNodes (optional): nodes collapsed to a point together with
 	// everything below them, e.g. the head when the model is seen from inside.
-	void Pose(int clip, float time, float* outMatrices, const std::vector<int>* hiddenNodes = nullptr) const;
+	void Pose(int clip, float time, float* outMatrices, const std::vector<int>* hiddenNodes = nullptr, std::vector<float>* outGlobals = nullptr) const;
+
+	// Position of a node in scene space for clip at time (clip < 0: rest pose).
+	bool NodePosition(int clip, float time, int node, float out[3]) const;
 
 	// Finds a node (bone) by name (case insensitive). Returns -1 if not found.
 	int FindNode(const char* name) const;

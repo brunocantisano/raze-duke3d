@@ -86,17 +86,21 @@ personagens do jogo eles substituem.
        action "PDUCKING"  "Crouch"
        action "PLYINGDEAD" "Death:once"
 
-       // Mãos e arma na tela (primeira pessoa). Opcional: sem este bloco a
-       // tela continua com as mãos e armas do Duke.
+       // Mãos e arma na tela (primeira pessoa). Sem este bloco, o jogo usa o
+       // próprio modelo do corpo: acha o osso da mão direita e o da cabeça
+       // pelo nome (RightHand, Head... como no Mixamo), toca a animação do
+       // PSTAND e, ao atirar, uma animação com "Shoot" ou "Fire" no nome.
+       // Se o modelo não tiver um osso de mão direita, ficam as mãos do Duke.
        primeirapessoa
        {
-           posicao -3 0 -40   // para frente, para a direita, para cima, a partir
-                              // dos olhos (unidades do jogo; o Duke tem uns 48 de altura)
+           mao "mixamorigRightHand"  // osso que vai para a tela (a mão da arma)
+           posicao 14 7 -9    // onde a mão fica: para frente, para a direita,
+                              // para cima, a partir dos olhos (unidades do jogo)
            altura 48          // altura do modelo inteiro (ou: escala N)
            giro 0             // gira o modelo (graus)
            inclinacao 0       // inclina para cima/baixo (graus)
-           esconder "Head"    // osso escondido junto com o que está preso nele
-                              // (a cabeça tapa a visão). Pode repetir a linha.
+           esconder "mixamorigHead"  // osso escondido junto com o que está
+                              // preso nele (a cabeça tapa a visão). Pode repetir.
 
            // arma "ARMA" "animação parado" "animação atirando"
            arma "PISTOL"   "Pistol_Idle"  "Pistol_Shoot:once"
@@ -112,6 +116,12 @@ personagens do jogo eles substituem.
    - O modelo da primeira pessoa pode ser o mesmo do corpo (o jeito mais
      simples, com a arma presa na mão e a cabeça escondida) ou um modelo só de
      braços, como nos jogos de tiro atuais.
+   - Sem "mao" e sem "posicao", o jogo procura sozinho o osso da mão direita.
+     Com "posicao" e sem "mao" (ou com mao ""), quem vai para a posição são os
+     pés do modelo: o corpo fica preso na câmera e quase nada aparece na tela,
+     a não ser que você leve o modelo para a frente.
+   - Os nomes dos ossos aparecem no montador (passo 4). O Mixamo usa
+     mixamorigRightHand e mixamorigHead.
    - Nomes das armas: KNEE (chute/soco), PISTOL, SHOTGUN, CHAINGUN, RPG,
      PIPEBOMB, SHRINKER, DEVASTATOR, TRIPBOMB, FREEZER, DETONATOR, EXPANDER,
      FLAMETHROWER (World Tour), CHUTE (chute rápido) e * (qualquer arma).

@@ -48,6 +48,7 @@
 #include "tilesetbuilder.h"
 #include "models/modeldata.h"
 #include "model.h"
+#include "model_gltf.h"
 #include "texturemanager.h"
 
 
@@ -1602,6 +1603,55 @@ static bool parseModelHudBlock(FScanner& sc)
 //
 //===========================================================================
 
+//===========================================================================
+//
+// raze-duke3d: first person settings guessed from the body model of a
+// character that has no primeirapessoa block: right hand on screen, head
+// hidden, idle animation of the standing player, a "shoot"/"fire" animation
+// when firing.
+//
+//===========================================================================
+
+static void SetupAutomaticFirstPerson(PlayableCharacter& ch, int modelid, TMap<unsigned, ModelTileFrame>& frames)
+{
+	if ((unsigned)modelid >= modelManager.modelDescs.Size()) return;
+	auto& desc = modelManager.modelDescs[modelid];
+	auto glb = dynamic_cast<FGLTFModel*>(Models[desc.modelID]);
+	if (!glb) return;
+
+	FString hand = glb->GuessRightHandBone(), head = glb->GuessHeadBone();
+	if (hand.IsEmpty()) return;
+
+	FirstPersonModel fp;
+	fp.modelid = modelid;
+	fp.automatic = true;
+	fp.handBone = hand;
+	fp.handAuto = false;
+	if (head.IsNotEmpty()) fp.hiddenBones.Push(head);
+
+	FirstPersonWeapon w;
+	if (auto stand = desc.actionFrames.CheckKey(FName("PSTAND"))) w.idleFrame = *stand;
+	else
+	{
+		TMap<unsigned, ModelTileFrame>::Iterator it(frames);
+		TMap<unsigned, ModelTileFrame>::Pair* pair;
+		w.idleFrame = it.NextPair(pair) ? pair->Value.framenum : 0;
+	}
+	auto& clips = glb->Clips();
+	for (size_t i = 0; i < clips.size(); i++)
+	{
+		FString l = clips[i].name.c_str();
+		l.ToLower();
+		if (l.IndexOf("shoot") >= 0 || l.IndexOf("fire") >= 0 || l.IndexOf("atir") >= 0 || l.IndexOf("tiro") >= 0)
+		{
+			w.fireFrame = 2 + int(i) * 2;	// played once (see FGLTFModel::FindFrame)
+			break;
+		}
+	}
+	fp.weapons.Insert(FName("*"), w);
+	ch.firstPerson = std::move(fp);
+}
+
 static bool parseModelFirstPersonBlock(FScanner& sc, FirstPersonModel& fp)
 {
 	FScanner::SavedPos blockend;
@@ -1624,6 +1674,12 @@ static bool parseModelFirstPersonBlock(FScanner& sc, FirstPersonModel& fp)
 			double f = 0, r = 0, u = 0;
 			sc.GetFloat(f, true); sc.GetFloat(r, true); sc.GetFloat(u, true);
 			fp.position = FVector3((float)f, (float)r, (float)u);
+			fp.hasPosition = true;
+		}
+		else if (sc.Compare("mao") || sc.Compare("mão"))
+		{
+			sc.GetString(fp.handBone);
+			fp.handAuto = false;	// mao "" turns the hand placement off
 		}
 		else if (sc.Compare("altura")) sc.GetFloat(fp.height, true);
 		else if (sc.Compare("escala")) sc.GetFloat(fp.scale, true);
@@ -1642,7 +1698,7 @@ static bool parseModelFirstPersonBlock(FScanner& sc, FirstPersonModel& fp)
 			// the firing animation is optional
 			if (sc.GetString())
 			{
-				static const char* const keywords[] = { "posicao", "posição", "altura", "escala", "giro", "inclinacao", "inclinação", "esconder", "arma", "}" };
+				static const char* const keywords[] = { "posicao", "posição", "mao", "mão", "altura", "escala", "giro", "inclinacao", "inclinação", "esconder", "arma", "}" };
 				bool kw = false;
 				for (auto k : keywords) if (sc.Compare(k)) kw = true;
 				if (kw) sc.UnGet();
@@ -1764,7 +1820,14 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 			if (hasfirstperson)
 			{
 				firstperson.modelid = mdglobal.lastmodelid;
+				firstperson.automatic = false;
 				ch->firstPerson = std::move(firstperson);
+			}
+			else if (ch->firstPerson.modelid < 0 || ch->firstPerson.automatic)
+			{
+				// no primeirapessoa block: the body model is used for the
+				// hands too, if it has a right hand bone to put on screen
+				SetupAutomaticFirstPerson(*ch, mdglobal.lastmodelid, blockFrames);
 			}
 		}
 		else

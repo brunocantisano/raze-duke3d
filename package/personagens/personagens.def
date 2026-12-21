@@ -29,8 +29,8 @@ model "exemplo/CesiumMan.glb"
 
 // EXEMPLO 2: o "Cesium Man" como personagem jogável. Ele aparece no menu
 // "Escolha o personagem" (Novo jogo, depois do episódio). Escolhido, ele
-// substitui o Duke em terceira pessoa (F7) e nos espelhos, e os braços dele
-// aparecem na tela no lugar das mãos do Duke (ele não tem arma, é só teste).
+// substitui o Duke em terceira pessoa (F7) e nos espelhos, e ele aparece na
+// tela no lugar das mãos do Duke (ele não tem arma, é só teste).
 // Para tirar o exemplo do menu, apague ou comente o bloco abaixo.
 
 model "exemplo/CesiumMan.glb"
@@ -40,10 +40,12 @@ model "exemplo/CesiumMan.glb"
     frame { name "anim0" tile0 1405 tile1 1522 }
     frame { name "anim0" tile0 1780 tile1 1805 }
 
+    // A mão direita dele vai para a tela (os braços dele ficam caídos ao
+    // lado do corpo, então aparecem as costas; um modelo segurando uma arma
+    // mostra a arma e as mãos na frente).
     primeirapessoa
     {
-        posicao -3 0 -40
-        altura 48
+        mao "Skeleton_arm_joint_R__3_"
         esconder "Skeleton_neck_joint_1"
         arma "*" "anim0"
     }

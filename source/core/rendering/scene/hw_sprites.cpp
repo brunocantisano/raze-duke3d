@@ -693,6 +693,8 @@ bool HWSprite::ProcessModel(HWDrawInfo* di, ModelTileFrame* mframe, tspritetype*
 //==========================================================================
 
 bool hw_hudModelWanted;
+// where the hand goes when the .def gives no 'posicao' (forward, right, up from the eye)
+static const FVector3 FirstPersonHandDefault(14, 7, -9);
 
 // Live adjustment of the first person model, added to the values in personagens.def.
 CVARD(Float, pp_frente, 0.f, 0, "first person model: move forward (game units, added to 'posicao')")
@@ -712,7 +714,11 @@ CCMD(pp_mostrar)
 	}
 	auto& fp = ch->firstPerson;
 	Printf("Copie para o bloco primeirapessoa de \"%s\" no personagens.def:\n", ch->name.GetChars());
-	Printf("    posicao %g %g %g\n", fp.position.X + pp_frente, fp.position.Y + pp_direita, fp.position.Z + pp_cima);
+	FVector3 pos = fp.position;
+	bool hand = fp.handBone.IsNotEmpty() || (fp.handAuto && !fp.hasPosition);
+	if (hand && !fp.hasPosition) pos = FirstPersonHandDefault;
+	if (fp.handBone.IsNotEmpty()) Printf("    mao \"%s\"\n", fp.handBone.GetChars());
+	Printf("    posicao %g %g %g\n", pos.X + pp_frente, pos.Y + pp_direita, pos.Z + pp_cima);
 	if (fp.scale > 0) Printf("    escala %g\n", fp.scale * pp_tamanho);
 	else Printf("    altura %g\n", fp.height * pp_tamanho);
 	Printf("    giro %g\n    inclinacao %g\n", fp.yaw + pp_giro, fp.pitch + pp_inclinacao);
@@ -785,16 +791,28 @@ void PrepareHudModel(HWDrawInfo* di)
 	FVector3 bmin = glb->BoundsMin(), bmax = glb->BoundsMax();
 	float s = (fp.scale > 0 ? fp.scale : fp.height / max(bmax.Y - bmin.Y, 1e-4f)) * pp_tamanho;
 
+	// What goes to 'position': the hand (as it is in the idle animation, so
+	// that firing animations still move it) or the model's feet.
+	FVector3 pivot(0, bmin.Y, 0);
+	FVector3 position = fp.position;
+	FString handName = fp.handBone;
+	if (handName.IsEmpty() && fp.handAuto && !fp.hasPosition) handName = glb->GuessRightHandBone();
+	int hand = handName.IsNotEmpty() ? glb->FindBone(handName.GetChars()) : -1;
+	if (hand >= 0 && glb->BonePosition(req.idleFrameCode, 0, hand, pivot))
+	{
+		if (!fp.hasPosition) position = FirstPersonHandDefault;
+	}
+
 	// placement in eye space (x = right, y = up, looking down -z), then
 	// converted to world space with the inverse of the view matrix.
 	const float pixel = 0.15f;	// game units per 320x200 HUD pixel of weapon bob
 	VSMatrix local;
 	local.loadIdentity();
-	local.translate(fp.position.Y + pp_direita + req.offset.X * pixel, fp.position.Z + pp_cima - req.offset.Y * pixel, -(fp.position.X + pp_frente));
+	local.translate(position.Y + pp_direita + req.offset.X * pixel, position.Z + pp_cima - req.offset.Y * pixel, -(position.X + pp_frente));
 	local.rotate(180.f + fp.yaw + pp_giro, 0, 1, 0);
 	local.rotate(fp.pitch + pp_inclinacao, 1, 0, 0);
 	local.scale(s, s, s);
-	local.translate(0, -bmin.Y, 0);
+	local.translate(-pivot.X, -pivot.Y, -pivot.Z);
 
 	VSMatrix view = di->VPUniforms.mViewMatrix;
 	VSMatrix toWorld;

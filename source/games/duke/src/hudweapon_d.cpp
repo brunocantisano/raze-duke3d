@@ -297,6 +297,7 @@ void displayweapon_d(DDukePlayer* const p, double interpfrac)
 			int kickcode = kicking ? modelManager.FirstPersonFrame(FName("CHUTE"), true, false) : -1;
 			hudModelRequest.active = true;
 			hudModelRequest.frameCode = kickcode >= 0 ? kickcode : code;
+			hudModelRequest.idleFrameCode = modelManager.FirstPersonFrame(FName(weaponNames[cw]), false);
 			hudModelRequest.offset = FVector2(float(offsets.X), float(offsets.Y + 80));
 			hudModelRequest.shade = shade;
 			hudModelRequest.palette = pal;

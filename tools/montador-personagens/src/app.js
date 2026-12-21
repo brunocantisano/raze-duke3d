@@ -28,7 +28,7 @@ let mapa = {};			// ação -> { linha: id|0, umaVez, manual }
 let padrao = 0;			// id da linha da animação padrão (0 = nenhuma)
 let saidaEditada = false;
 // primeira pessoa (só para personagem jogável): animações por id de linha, osso escondido
-const maos = { ligado: false, parado: 0, atirando: 0, umaVez: true, osso: '', ossoManual: false };
+const maos = { ligado: false, parado: 0, atirando: 0, umaVez: true, osso: '', ossoManual: false, mao: '', maoManual: false };
 
 // ---------------------------------------------------------------- log
 
@@ -384,6 +384,9 @@ function desenharMaos() {
 	$('maosUmaVez').checked = maos.umaVez;
 	const ossos = ossosDaBase();
 	if (!maos.ossoManual && !ossos.includes(maos.osso)) maos.osso = ossos.find((n) => /head|cabe/i.test(n)) || '';
+	if (!maos.maoManual && !ossos.includes(maos.mao)) maos.mao = ossos.find((n) => /(right|_r\b|\.r\b|direit).*(hand|mao|wrist)|(hand|mao).*(right|_r\b|\.r\b|direit)/i.test(n) && !/thumb|index|middle|ring|pinky|finger/i.test(n)) || '';
+	$('maosMao').innerHTML = '<option value="">(nenhuma: os pés vão para a posição)</option>' + ossos
+		.map((n) => `<option value="${esc(n)}" ${n === maos.mao ? 'selected' : ''}>${esc(n)}</option>`).join('');
 	$('maosOsso').innerHTML = '<option value="">(nenhum)</option>' + ossos
 		.map((n) => `<option value="${esc(n)}" ${n === maos.osso ? 'selected' : ''}>${esc(n)}</option>`).join('');
 }
@@ -391,6 +394,7 @@ $('maos').onchange = () => { maos.ligado = $('maos').checked; desenharMaos(); de
 $('maosParado').onchange = () => { maos.parado = +$('maosParado').value; desenharBloco(); if (maos.parado) tocar(maos.parado); };
 $('maosAtirando').onchange = () => { maos.atirando = +$('maosAtirando').value; desenharBloco(); if (maos.atirando) tocar(maos.atirando); };
 $('maosUmaVez').onchange = () => { maos.umaVez = $('maosUmaVez').checked; desenharBloco(); };
+$('maosMao').onchange = () => { maos.mao = $('maosMao').value; maos.maoManual = true; desenharBloco(); };
 $('maosOsso').onchange = () => { maos.osso = $('maosOsso').value; maos.ossoManual = true; desenharBloco(); };
 
 function textoBloco() {
@@ -419,7 +423,9 @@ function textoBloco() {
 	if (a.personagem && maos.ligado) {
 		const parado = nomeDaLinha(maos.parado) || 'rest';
 		const atirando = nomeDaLinha(maos.atirando);
-		out.push('', '    primeirapessoa', '    {', '        posicao -3 0 -40', '        altura 48');
+		out.push('', '    primeirapessoa', '    {');
+		if (maos.mao) out.push(`        mao "${maos.mao}"`);
+		else out.push('        posicao -3 0 -40', '        altura 48');
 		if (maos.osso) out.push(`        esconder "${maos.osso}"`);
 		out.push(`        arma "*" "${parado}"${atirando ? ` "${atirando}${maos.umaVez ? ':once' : ''}"` : ''}`, '    }');
 	}
@@ -728,6 +734,8 @@ $('abrir').onclick = async () => {
 		maos.umaVez = !b.maos.atirando || /^once$/i.test(fa || '');
 		maos.osso = b.maos.osso || '';
 		maos.ossoManual = true;
+		maos.mao = b.maos.mao || '';
+		maos.maoManual = true;
 	}
 	desenharTudo();
 	log(`Aberto: ${b.modelo}, ${linhas.filter((l) => l.clip).length} animação(ões). Arraste mais FBX para acrescentar e salve de novo.`, 'ok');

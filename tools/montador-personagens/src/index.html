@@ -101,12 +101,16 @@ details summary{cursor:pointer;color:var(--mute);font-size:13.5px}
 
   <section id="secaoMaos" hidden>
     <h2><b>4</b>Mãos e arma na tela (primeira pessoa)</h2>
-    <label><input type="checkbox" id="maos"> Mostrar este modelo no lugar das mãos e armas do Duke</label>
+    <p class="hint" style="margin-top:0">Um personagem jogável aparece no lugar das mãos e armas do Duke. Sem marcar abaixo, o jogo escolhe sozinho pelos nomes: a mão direita (RightHand), a cabeça (Head), a animação do PSTAND e uma com Shoot/Fire no nome para o tiro.</p>
+    <label><input type="checkbox" id="maos"> Escolher eu mesmo as animações e os ossos das mãos</label>
     <div id="maosOpcoes" hidden>
       <div class="row" style="margin-top:8px">
         <label>Parado <select id="maosParado"></select></label>
         <label>Atirando <select id="maosAtirando"></select></label>
         <label><input type="checkbox" id="maosUmaVez" checked> uma vez</label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label>Mão que vai para a tela <select id="maosMao"></select></label>
       </div>
       <div class="row" style="margin-top:8px">
         <label>Esconder o osso <select id="maosOsso"></select></label>

@@ -105,5 +105,6 @@ function lerPrimeiraPessoa(corpo) {
 		parado: arma?.[2] || '',
 		atirando: arma?.[3] || '',
 		osso: m[1].match(/\besconder\s+"([^"]*)"/)?.[1] || '',
+		mao: m[1].match(/\bmao\s+"([^"]*)"/)?.[1] || '',
 	};
 }

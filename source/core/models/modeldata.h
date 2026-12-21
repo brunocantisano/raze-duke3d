@@ -65,10 +65,16 @@ struct FirstPersonWeapon
 struct FirstPersonModel
 {
 	int modelid = -1;		// index into modelDescs, -1 = none
+	// Placement: with a hand bone ('mao', or found by name when no 'posicao'
+	// is given) the hand goes to 'position'; otherwise the model's feet do.
 	FVector3 position = { -3, 0, -40 };	// forward, right, up from the eye, in game units
+	bool hasPosition = false;
+	FString handBone;		// bone placed at 'position', "" = none
+	bool handAuto = true;	// look for a right hand bone if handBone is empty
 	float height = 48;		// rest pose height in game units (used when scale is 0)
 	float scale = 0;		// game units per model unit, 0 = use height
 	float yaw = 0, pitch = 0;	// extra rotation in degrees
+	bool automatic = false;	// guessed from the body model (no primeirapessoa block)
 	TArray<FString> hiddenBones;
 	TMap<FName, FirstPersonWeapon> weapons;	// weapon name -> animations, "*" = any weapon
 };
@@ -90,6 +96,7 @@ struct HudModelRequest
 {
 	bool active = false;
 	int frameCode = 0;		// animation to play (see FGLTFModel::FindFrame)
+	int idleFrameCode = 0;	// the weapon's idle animation: the hand is placed where it is in it
 	FVector2 offset;		// weapon bob/lowering in 320x200 screen pixels (+y = down)
 	int shade = 0;
 	int palette = 0;
