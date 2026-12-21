@@ -202,10 +202,16 @@ bool BuscarDef(const Ini& ini, std::string& def, std::string& erro)
 	mongoc_log_set_handler(nullptr, nullptr);
 
 	bson_error_t e = {};
-	Dono<mongoc_uri_t, mongoc_uri_destroy> uri(mongoc_uri_new_with_error(ini.Ler("mongo.url").c_str(), &e));
+	auto url = ini.Ler("mongo.url");
+	// Uma senha com @ sem codificar deslocaria o servidor na URL, e o driver
+	// repetiria o resto da senha na mensagem de erro. O mesmo vale para as
+	// mensagens dele sobre URL inválida, por isso não são mostradas.
+	auto inicio = url.find("://");
+	auto servidor = inicio == std::string::npos ? "" : url.substr(inicio + 3, url.find('/', inicio + 3) - inicio - 3);
+	bool arrobaSobrando = std::count(servidor.begin(), servidor.end(), '@') > 1;
+	Dono<mongoc_uri_t, mongoc_uri_destroy> uri(arrobaSobrando ? nullptr : mongoc_uri_new_with_error(url.c_str(), &e));
 	if (!uri)
 	{
-		// A mensagem do driver pode repetir trechos da URL, que contém a senha.
 		erro = "a url do [mongo] é inválida (na senha, caracteres como @ : / % precisam ir codificados, ex.: @ vira %40)";
 		return false;
 	}
