@@ -39,6 +39,8 @@
 #include "hw_renderstate.h"
 #include "hw_lightbuffer.h"
 #include "hw_bonebuffer.h"
+
+extern bool hw_hudModelWanted;
 #include "hw_cvars.h"
 #include "hw_viewpointbuffer.h"
 #include "hw_clipper.h"
@@ -166,7 +168,12 @@ void RenderViewpoint(FRenderViewpoint& mainvp, IntRect* bounds, float fov, float
 		}
 
 		di->SetupView(RenderState, vp.Pos.X, vp.Pos.Y, vp.Pos.Z, false, false);
+		// raze-duke3d: first person model, only in the main view (camera
+		// textures can be rendered while the main scene is being set up)
+		bool hudWanted = hw_hudModelWanted;
+		hw_hudModelWanted = mainview && toscreen;
 		di->ProcessScene(toscreen);
+		hw_hudModelWanted = hudWanted;
 
 		if (mainview)
 		{

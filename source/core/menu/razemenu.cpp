@@ -66,6 +66,9 @@
 #include "gi.h"
 #include "raze_music.h"
 #include "razefont.h"
+#include "models/modeldata.h"
+EXTERN_CVAR(String, personagem)
+bool HasCharacterMenu();
 
 EXTERN_CVAR(Int, cl_gfxlocalization)
 EXTERN_CVAR(Bool, m_quickexit)
@@ -131,6 +134,25 @@ bool M_SetSpecialMenu(FName& menu, int param)
 		m->Destroy();
 	}
 #endif
+
+	// raze-duke3d: character selection after the skill menu
+	static const FName NAME_PersonagemMenu("PersonagemMenu"), NAME_EscolherPersonagem("EscolherPersonagem");
+	if (menu == NAME_PersonagemMenu)
+	{
+		NewGameStartupInfo.Skill = param;	// sent from the skill menu
+		return true;
+	}
+	if (menu == NAME_EscolherPersonagem)
+	{
+		personagem = (unsigned)param < modelManager.characters.Size() ? modelManager.characters[param].name.GetChars() : "";
+		if (DoStartGame(NewGameStartupInfo))
+		{
+			M_ClearMenus();
+			auto vol = FindVolume(NewGameStartupInfo.Episode);
+			if (vol) STAT_StartNewGame(vol->name.GetChars(), NewGameStartupInfo.Skill);
+		}
+		return false;
+	}
 
 	switch (menu.GetIndex())
 	{
@@ -390,6 +412,40 @@ static DMenuItemBase* CreateCustomListMenuItemText(double x, double y, int heigh
 //=============================================================================
 extern TArray<VolumeRecord> volumes;
 
+//=============================================================================
+//
+// raze-duke3d: the character menu lists the original player and every
+// character ('personagem') found in personagens.def.
+//
+//=============================================================================
+
+bool HasCharacterMenu()
+{
+	return isDukeEngine() && modelManager.characters.Size() > 0;
+}
+
+static void BuildCharacterMenu()
+{
+	if (!HasCharacterMenu()) return;
+	DMenuDescriptor** desc = MenuDescriptors.CheckKey(FName("PersonagemMenu"));
+	if (desc == nullptr || !(*desc)->IsKindOf(RUNTIME_CLASS(DListMenuDescriptor))) return;
+	DListMenuDescriptor* ld = static_cast<DListMenuDescriptor*>(*desc);
+
+	unsigned count = modelManager.characters.Size() + 1;
+	double spacing = ld->mLinespacing;
+	if (count > 7) spacing = max(10., 140. / count);	// keep everything on screen
+	int preadded = ld->mItems.Size();
+	double y = ld->mYpos;
+	for (unsigned i = 0; i < count; i++)
+	{
+		const char* name = i == 0 ? "Duke" : modelManager.characters[i - 1].name.GetChars();
+		auto it = CreateCustomListMenuItemText(ld->mXpos, y, (int)spacing, name[0], name, ld->mFont, CR_UNTRANSLATED, 0, FName("EscolherPersonagem"), int(i) - 1);
+		ld->mItems.Push(it);
+		y += spacing;
+	}
+	ld->mSelectedItem = preadded + max(0, modelManager.activeCharacter + 1);
+}
+
 static void BuildEpisodeMenu()
 {
 	// Build episode menu
@@ -446,6 +502,8 @@ static void BuildEpisodeMenu()
 		if (popped) ld->mItems.Push(popped);
 	}
 
+	BuildCharacterMenu();
+
 	// Build skill menu
 	int addedSkills = 0;
 	desc = MenuDescriptors.CheckKey(NAME_Skillmenu);
@@ -466,7 +524,8 @@ static void BuildEpisodeMenu()
 		{
 			if (gSkillNames[i].IsNotEmpty())
 			{
-				auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, gSkillNames[i][0], gSkillNames[i].GetChars(), ld->mFont, CR_UNTRANSLATED, 0, NAME_Startgame, i);
+				// raze-duke3d: with playable characters, the character menu comes next
+				auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, gSkillNames[i][0], gSkillNames[i].GetChars(), ld->mFont, CR_UNTRANSLATED, 0, HasCharacterMenu() ? FName("PersonagemMenu") : FName(NAME_Startgame), i);
 				y += ld->mLinespacing;
 				ld->mItems.Push(it);
 				addedSkills++;
@@ -475,7 +534,7 @@ static void BuildEpisodeMenu()
 		if (addedSkills == 0)
 		{
 			// Need to add one item with the default skill so that the menu does not break.
-			auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, 0, "", ld->mFont, 0, 0, NAME_Startgame, gDefaultSkill);
+			auto it = CreateCustomListMenuItemText(ld->mXpos, y, ld->mLinespacing, 0, "", ld->mFont, 0, 0, HasCharacterMenu() ? FName("PersonagemMenu") : FName(NAME_Startgame), gDefaultSkill);
 			ld->mItems.Push(it);
 		}
 		if (addedSkills == 1)
@@ -751,4 +810,5 @@ DEFINE_ACTION_FUNCTION(_PlayerMenu, DrawPlayerSprite)
 	gi->DrawPlayerSprite(DVector2(0.,0.), selected);
 	return 0;
 }
+
 

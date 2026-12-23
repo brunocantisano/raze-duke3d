@@ -47,6 +47,8 @@
 #include "gamefuncs.h"
 #include "tilesetbuilder.h"
 #include "models/modeldata.h"
+#include "model.h"
+#include "model_gltf.h"
 #include "texturemanager.h"
 
 
@@ -1585,6 +1587,142 @@ static bool parseModelHudBlock(FScanner& sc)
 	return true;
 }
 
+//===========================================================================
+//
+// raze-duke3d: first person model of a playable character
+//
+//	primeirapessoa
+//	{
+//		posicao 0 0 -40				// forward, right, up from the eye (game units)
+//		altura 48					// model height in game units (or: escala N)
+//		giro 0						// extra yaw in degrees
+//		inclinacao 0				// extra pitch in degrees
+//		esconder "Head"				// bone hidden together with its children
+//		arma "PISTOL" "Idle" "Shoot:once"	// weapon, animation, firing animation
+//	}
+//
+//===========================================================================
+
+//===========================================================================
+//
+// raze-duke3d: first person settings guessed from the body model of a
+// character that has no primeirapessoa block: right hand on screen, head
+// hidden, idle animation of the standing player, a "shoot"/"fire" animation
+// when firing.
+//
+//===========================================================================
+
+static void SetupAutomaticFirstPerson(PlayableCharacter& ch, int modelid, TMap<unsigned, ModelTileFrame>& frames)
+{
+	if ((unsigned)modelid >= modelManager.modelDescs.Size()) return;
+	auto& desc = modelManager.modelDescs[modelid];
+	auto glb = dynamic_cast<FGLTFModel*>(Models[desc.modelID]);
+	if (!glb) return;
+
+	FString hand = glb->GuessRightHandBone(), head = glb->GuessHeadBone();
+	if (hand.IsEmpty()) return;
+
+	FirstPersonModel fp;
+	fp.modelid = modelid;
+	fp.automatic = true;
+	fp.handBone = hand;
+	fp.handAuto = false;
+	if (head.IsNotEmpty()) fp.hiddenBones.Push(head);
+
+	FirstPersonWeapon w;
+	if (auto stand = desc.actionFrames.CheckKey(FName("PSTAND"))) w.idleFrame = *stand;
+	else
+	{
+		TMap<unsigned, ModelTileFrame>::Iterator it(frames);
+		TMap<unsigned, ModelTileFrame>::Pair* pair;
+		w.idleFrame = it.NextPair(pair) ? pair->Value.framenum : 0;
+	}
+	auto& clips = glb->Clips();
+	for (size_t i = 0; i < clips.size(); i++)
+	{
+		FString l = clips[i].name.c_str();
+		l.ToLower();
+		if (l.IndexOf("shoot") >= 0 || l.IndexOf("fire") >= 0 || l.IndexOf("atir") >= 0 || l.IndexOf("tiro") >= 0)
+		{
+			w.fireFrame = 2 + int(i) * 2;	// played once (see FGLTFModel::FindFrame)
+			break;
+		}
+	}
+	fp.weapons.Insert(FName("*"), w);
+	ch.firstPerson = std::move(fp);
+}
+
+static bool parseModelFirstPersonBlock(FScanner& sc, FirstPersonModel& fp)
+{
+	FScanner::SavedPos blockend;
+	FScriptPosition pos = sc;
+	bool ok = true;
+
+	if (sc.StartBraces(&blockend)) return false;
+	auto findframe = [&](const FString& name) -> int
+	{
+		if ((unsigned)mdglobal.lastmodelid >= modelManager.modelDescs.Size()) return -1;
+		auto model = Models[modelManager.modelDescs[mdglobal.lastmodelid].modelID];
+		int frm = model->FindFrame(name.GetChars(), true);
+		return frm < 0 ? -1 : frm;
+	};
+	while (!sc.FoundEndBrace(blockend))
+	{
+		sc.MustGetString();
+		if (sc.Compare("posicao") || sc.Compare("posição"))
+		{
+			double f = 0, r = 0, u = 0;
+			sc.GetFloat(f, true); sc.GetFloat(r, true); sc.GetFloat(u, true);
+			fp.position = FVector3((float)f, (float)r, (float)u);
+			fp.hasPosition = true;
+		}
+		else if (sc.Compare("mao") || sc.Compare("mão"))
+		{
+			sc.GetString(fp.handBone);
+			fp.handAuto = false;	// mao "" turns the hand placement off
+		}
+		else if (sc.Compare("altura")) sc.GetFloat(fp.height, true);
+		else if (sc.Compare("escala")) sc.GetFloat(fp.scale, true);
+		else if (sc.Compare("giro")) sc.GetFloat(fp.yaw, true);
+		else if (sc.Compare("inclinacao") || sc.Compare("inclinação")) sc.GetFloat(fp.pitch, true);
+		else if (sc.Compare("esconder"))
+		{
+			FString bone;
+			if (sc.GetString(bone)) fp.hiddenBones.Push(bone);
+		}
+		else if (sc.Compare("arma"))
+		{
+			FScriptPosition apos = sc;
+			FString weapon, idle, fire;
+			if (!sc.GetString(weapon) || !sc.GetString(idle)) continue;
+			// the firing animation is optional
+			if (sc.GetString())
+			{
+				static const char* const keywords[] = { "posicao", "posição", "mao", "mão", "altura", "escala", "giro", "inclinacao", "inclinação", "esconder", "arma", "}" };
+				bool kw = false;
+				for (auto k : keywords) if (sc.Compare(k)) kw = true;
+				if (kw) sc.UnGet();
+				else fire = sc.String;
+			}
+			FirstPersonWeapon w;
+			w.idleFrame = findframe(idle);
+			if (w.idleFrame < 0) { apos.Message(MSG_ERROR, "arma %s: the model has no animation '%s'", weapon.GetChars(), idle.GetChars()); ok = false; }
+			if (fire.IsNotEmpty())
+			{
+				w.fireFrame = findframe(fire);
+				if (w.fireFrame < 0) { apos.Message(MSG_ERROR, "arma %s: the model has no animation '%s'", weapon.GetChars(), fire.GetChars()); ok = false; }
+			}
+			weapon.ToUpper();
+			fp.weapons.Insert(FName(weapon.GetChars()), w);
+		}
+		else
+		{
+			pos.Message(MSG_WARNING, "primeirapessoa: unknown keyword '%s'", sc.String);
+		}
+	}
+	return ok;
+}
+
 static void parseModel(FScanner& sc, FScriptPosition& pos)
 {
 	FScanner::SavedPos blockend;
@@ -1611,11 +1749,25 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 		return;
 	}
 
+	// raze-duke3d: tile frames are collected first; at the end of the block
+	// they go live, or to the playable character named by 'personagem'.
+	TMap<unsigned, ModelTileFrame> blockFrames;
+	modelManager.collectFrames = &blockFrames;
+	FString charactername;
+	FirstPersonModel firstperson;
+	bool hasfirstperson = false;
+
 	bool ok = true;
 	while (!sc.FoundEndBrace(blockend))
 	{
 		sc.MustGetString();
 		if (sc.Compare("scale")) sc.GetFloat(scale, true);
+		else if (sc.Compare("personagem")) sc.GetString(charactername);
+		else if (sc.Compare("primeirapessoa"))
+		{
+			hasfirstperson = true;
+			ok &= parseModelFirstPersonBlock(sc, firstperson);
+		}
 		else if (sc.Compare("shade")) sc.GetNumber(shadeoffs, true);
 		else if (sc.Compare("zadd")) sc.GetFloat(mzadd, true);
 		else if (sc.Compare("yoffset")) sc.GetFloat(myoffset, true);
@@ -1642,6 +1794,13 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 		}
 	}
 
+	modelManager.collectFrames = nullptr;
+	if (ok && hasfirstperson && charactername.IsEmpty())
+	{
+		pos.Message(MSG_ERROR, "primeirapessoa: the model block needs a 'personagem \"name\"' line");
+		ok = false;
+	}
+
 	if (!ok)
 	{
 		if (mdglobal.lastmodelid >= 0)
@@ -1652,6 +1811,31 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 	}
 	else
 	{
+		if (charactername.IsNotEmpty())
+		{
+			auto ch = modelManager.AddCharacter(charactername.GetChars());
+			TMap<unsigned, ModelTileFrame>::Iterator it(blockFrames);
+			TMap<unsigned, ModelTileFrame>::Pair* pair;
+			while (it.NextPair(pair)) ch->frames.Insert(pair->Key, pair->Value);
+			if (hasfirstperson)
+			{
+				firstperson.modelid = mdglobal.lastmodelid;
+				firstperson.automatic = false;
+				ch->firstPerson = std::move(firstperson);
+			}
+			else if (ch->firstPerson.modelid < 0 || ch->firstPerson.automatic)
+			{
+				// no primeirapessoa block: the body model is used for the
+				// hands too, if it has a right hand bone to put on screen
+				SetupAutomaticFirstPerson(*ch, mdglobal.lastmodelid, blockFrames);
+			}
+		}
+		else
+		{
+			TMap<unsigned, ModelTileFrame>::Iterator it(blockFrames);
+			TMap<unsigned, ModelTileFrame>::Pair* pair;
+			while (it.NextPair(pair)) modelManager.frameMap.Insert(pair->Key, pair->Value);
+		}
 		modelManager.SetMisc(mdglobal.lastmodelid, (float)scale, shadeoffs, (float)mzadd, (float)myoffset, flags);
 		mdglobal.modelskin = mdglobal.lastmodelskin = 0;
 		mdglobal.seenframe = 0;

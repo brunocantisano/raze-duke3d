@@ -53,6 +53,7 @@
 #include "hw_bonebuffer.h"
 #include "gamecontrol.h"
 #include "c_cvars.h"
+#include "c_dispatch.h"
 
 CVARD(Bool, r_glb, true, CVAR_ARCHIVE, "draw GLB models attached to tiles in .def files")
 CVARD(Float, r_glb_yawoffset, 0.f, CVAR_ARCHIVE, "extra rotation in degrees applied to GLB models (use if your models face the wrong way)")
@@ -679,4 +680,157 @@ bool HWSprite::ProcessModel(HWDrawInfo* di, ModelTileFrame* mframe, tspritetype*
 	depth = (float)((x - vp.Pos.X) * vp.TanCos + (y - vp.Pos.Y) * vp.TanSin);
 	PutSprite(di, spriteHasTranslucency(Sprite));
 	return true;
+}
+
+//==========================================================================
+//
+// raze-duke3d: first person model of the active playable character.
+//
+// The game's weapon drawer fills in hudModelRequest; the model is posed and
+// its bones uploaded while the main scene is created, and it is drawn on top
+// of the finished scene, placed relative to the camera.
+//
+//==========================================================================
+
+bool hw_hudModelWanted;
+// where the hand goes when the .def gives no 'posicao' (forward, right, up from the eye)
+static const FVector3 FirstPersonHandDefault(14, 7, -9);
+
+// Live adjustment of the first person model, added to the values in personagens.def.
+CVARD(Float, pp_frente, 0.f, 0, "first person model: move forward (game units, added to 'posicao')")
+CVARD(Float, pp_direita, 0.f, 0, "first person model: move right (game units, added to 'posicao')")
+CVARD(Float, pp_cima, 0.f, 0, "first person model: move up (game units, added to 'posicao')")
+CVARD(Float, pp_tamanho, 1.f, 0, "first person model: size multiplier")
+CVARD(Float, pp_giro, 0.f, 0, "first person model: extra yaw in degrees (added to 'giro')")
+CVARD(Float, pp_inclinacao, 0.f, 0, "first person model: extra pitch in degrees (added to 'inclinacao')")
+
+CCMD(pp_mostrar)
+{
+	auto ch = modelManager.ActiveCharacter();
+	if (!ch || ch->firstPerson.modelid < 0)
+	{
+		Printf("Nenhum personagem com primeirapessoa escolhido.\n");
+		return;
+	}
+	auto& fp = ch->firstPerson;
+	Printf("Copie para o bloco primeirapessoa de \"%s\" no personagens.def:\n", ch->name.GetChars());
+	FVector3 pos = fp.position;
+	bool hand = fp.handBone.IsNotEmpty() || (fp.handAuto && !fp.hasPosition);
+	if (hand && !fp.hasPosition) pos = FirstPersonHandDefault;
+	if (fp.handBone.IsNotEmpty()) Printf("    mao \"%s\"\n", fp.handBone.GetChars());
+	Printf("    posicao %g %g %g\n", pos.X + pp_frente, pos.Y + pp_direita, pos.Z + pp_cima);
+	if (fp.scale > 0) Printf("    escala %g\n", fp.scale * pp_tamanho);
+	else Printf("    altura %g\n", fp.height * pp_tamanho);
+	Printf("    giro %g\n    inclinacao %g\n", fp.yaw + pp_giro, fp.pitch + pp_inclinacao);
+}
+static HWSprite hudModelSprite;
+static bool hudModelReady;
+static int hudModelLastCode = -1;
+static double hudModelStart;
+static FGLTFModel* hudModelLastModel;
+
+void PrepareHudModel(HWDrawInfo* di)
+{
+	hudModelReady = false;
+	auto& req = hudModelRequest;
+	if (!req.active || !r_glb) return;
+	auto ch = modelManager.ActiveCharacter();
+	if (!ch) return;
+	auto& fp = ch->firstPerson;
+	if ((unsigned)fp.modelid >= modelManager.modelDescs.Size()) return;
+	auto& desc = modelManager.modelDescs[fp.modelid];
+	if (desc.deleted || desc.modelID >= Models.Size()) return;
+	auto glb = dynamic_cast<FGLTFModel*>(Models[desc.modelID]);
+	if (!glb) return;
+
+	// animation time, restarted whenever the animation changes
+	double now = (PlayClock + di->Viewpoint.TicFrac * 4) / 120.;
+	if (req.frameCode != hudModelLastCode || glb != hudModelLastModel || hudModelStart > now)
+	{
+		hudModelLastCode = req.frameCode;
+		hudModelLastModel = glb;
+		hudModelStart = now;
+	}
+
+	std::vector<int> hidden;
+	for (auto& b : fp.hiddenBones)
+	{
+		int n = glb->FindBone(b.GetChars());
+		if (n >= 0) hidden.push_back(n);
+		else
+		{
+			static TMap<FName, bool> warned;
+			FName key(b.GetChars());
+			if (!warned.CheckKey(key))
+			{
+				warned.Insert(key, true);
+				Printf(TEXTCOLOR_ORANGE "GLB: primeirapessoa: the model has no bone named '%s'\n", b.GetChars());
+			}
+		}
+	}
+	TArray<VSMatrix> bones;
+	glb->CalculatePose(req.frameCode, now - hudModelStart, bones, &hidden);
+
+	auto& h = hudModelSprite;
+	h.boneStart = screen->mBones->UploadBones(bones);
+	h.Sprite = nullptr;
+	h.texture = nullptr;
+	h.voxel = nullptr;
+	h.modelframe = 1;
+	h.model = glb;
+	h.modelFrameCode = req.frameCode;
+	h.modelSkin = FindModelSkin(desc, 0, req.palette);
+	h.dynlightindex = -1;
+	h.shade = req.shade + desc.shadeoff;
+	h.palette = req.palette;
+	h.fade = req.sector ? lookups.getFade(req.sector->floorpal) : PalEntry(0);
+	h.visibility = req.sector ? sectorVisibility(req.sector) : 0;
+	h.alpha = 1.f;
+	h.RenderStyle = LegacyRenderStyles[STYLE_Normal];
+
+	FVector3 bmin = glb->BoundsMin(), bmax = glb->BoundsMax();
+	float s = (fp.scale > 0 ? fp.scale : fp.height / max(bmax.Y - bmin.Y, 1e-4f)) * pp_tamanho;
+
+	// What goes to 'position': the hand (as it is in the idle animation, so
+	// that firing animations still move it) or the model's feet.
+	FVector3 pivot(0, bmin.Y, 0);
+	FVector3 position = fp.position;
+	FString handName = fp.handBone;
+	if (handName.IsEmpty() && fp.handAuto && !fp.hasPosition) handName = glb->GuessRightHandBone();
+	int hand = handName.IsNotEmpty() ? glb->FindBone(handName.GetChars()) : -1;
+	if (hand >= 0 && glb->BonePosition(req.idleFrameCode, 0, hand, pivot))
+	{
+		if (!fp.hasPosition) position = FirstPersonHandDefault;
+	}
+
+	// placement in eye space (x = right, y = up, looking down -z), then
+	// converted to world space with the inverse of the view matrix.
+	const float pixel = 0.15f;	// game units per 320x200 HUD pixel of weapon bob
+	VSMatrix local;
+	local.loadIdentity();
+	local.translate(position.Y + pp_direita + req.offset.X * pixel, position.Z + pp_cima - req.offset.Y * pixel, -(position.X + pp_frente));
+	local.rotate(180.f + fp.yaw + pp_giro, 0, 1, 0);
+	local.rotate(fp.pitch + pp_inclinacao, 1, 0, 0);
+	local.scale(s, s, s);
+	local.translate(-pivot.X, -pivot.Y, -pivot.Z);
+
+	VSMatrix view = di->VPUniforms.mViewMatrix;
+	VSMatrix toWorld;
+	if (!view.inverseMatrix(toWorld)) return;
+	toWorld.multMatrix(local);
+	h.rotmat = toWorld;
+	hudModelReady = true;
+}
+
+void DrawHudModel(HWDrawInfo* di, FRenderState& state)
+{
+	hudModelRequest.active = false;	// the game asks again for the next frame
+	if (!hudModelReady) return;
+	hudModelReady = false;
+	screen->mViewpoints->Bind(state, di->vpIndex);
+	state.Clear(CT_Depth);	// drawn over everything else
+	state.SetDepthMask(true);
+	state.EnableTexture(true);
+	hudModelSprite.DrawSprite(di, state, false);
+	state.EnableFog(false);
 }
