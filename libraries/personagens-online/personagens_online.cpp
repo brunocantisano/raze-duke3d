@@ -270,9 +270,17 @@ bool BuscarDef(const Ini& ini, const LogFunc& log, std::string& def, std::string
 	prazo(MONGOC_URI_SOCKETTIMEOUTMS, 20000);
 
 	const char* bancoDaUrl = mongoc_uri_get_database(uri.get());
-	std::string banco = ini.Ler("mongo.banco", bancoDaUrl ? bancoDaUrl : "customduke");
-	std::string colecao = ini.Ler("mongo.colecao", "personagens");
-	std::string campo = ini.Ler("mongo.campo", "conteudo");
+	std::string banco = ini.Ler("mongo.banco"), colecao = ini.Ler("mongo.colecao"), campo = ini.Ler("mongo.campo");
+	if (banco == "customduke" && colecao == "personagens" && campo == "conteudo")
+	{
+		// Valores do primeiro personagens-online.exemplo.ini, de antes de o site
+		// existir. Quem copiou aquele arquivo não precisa editar o seu.
+		banco = colecao = campo = "";
+	}
+	// Os nomes que o site customduke usa.
+	if (banco.empty()) banco = bancoDaUrl ? bancoDaUrl : "test";
+	if (colecao.empty()) colecao = "personagensDef";
+	if (campo.empty()) campo = "content";
 	std::string filtroTexto = ini.Ler("mongo.filtro", "{}");
 
 	log(Nivel::Info, "MongoDB: lendo " + banco + "." + colecao + ", campo '" + campo + "', filtro " + filtroTexto);

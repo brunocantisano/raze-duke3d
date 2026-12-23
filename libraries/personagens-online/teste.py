@@ -3,6 +3,7 @@
 Uso: python teste.py <personagens-online-teste> <mongod> <certificado.pem>
 O .pem precisa ter certificado e chave (autoassinado). Requer pymongo.
 """
+import datetime
 import functools
 import http.server
 import pathlib
@@ -55,7 +56,17 @@ def abrir_mongod(porta, *extra):
     dados = BASE / f"db{porta}"
     dados.mkdir()
     return subprocess.Popen([MONGOD, "--dbpath", str(dados), "--port", str(porta), "--bind_ip", "127.0.0.1", *extra],
-                            stdout=subprocess.DEVNULL)
+                            stdout=open(BASE / f"mongod{porta}.log", "w"))
+
+
+def gravar(porta, **opcoes):
+    cliente = pymongo.MongoClient("127.0.0.1", porta, serverSelectionTimeoutMS=30000, **opcoes)
+    try:
+        cliente.test.personagensDef.insert_one({"_id": "personagens.def", "content": DEF, "updatedAt": datetime.datetime.now(datetime.timezone.utc)})
+    except pymongo.errors.PyMongoError:
+        print((BASE / f"mongod{porta}.log").read_text(encoding="utf-8")[-3000:])
+        raise
+    return cliente
 
 
 raiz = BASE / "s3"
@@ -67,15 +78,14 @@ threading.Thread(target=servidor.serve_forever, daemon=True).start()
 processos = [abrir_mongod(27017), abrir_mongod(27019, "--tlsMode", "requireTLS", "--tlsCertificateKeyFile", PEM, "--tlsCAFile", PEM,
                                               "--tlsAllowConnectionsWithoutCertificates")]
 try:
-    simples = pymongo.MongoClient("mongodb://127.0.0.1:27017/", serverSelectionTimeoutMS=30000)
-    tls = pymongo.MongoClient("mongodb://127.0.0.1:27019/", tls=True, tlsAllowInvalidCertificates=True, serverSelectionTimeoutMS=30000)
-    for c in simples, tls:
-        c.customduke.personagens.insert_one({"nome": "boneco", "conteudo": DEF})
-    simples.customduke.outronome.insert_one({"nome": "boneco", "texto": DEF})
+    simples = gravar(27017)
+    gravar(27019, tls=True, tlsAllowInvalidCertificates=True)
+    simples.test.outronome.insert_one({"nome": "boneco", "texto": DEF})
 
     caso("sem-ini", None, "SEM PERSONAGENS", "desligado: não há personagens-online.ini")
     caso("sem-url", ini(url=""), "SEM PERSONAGENS", "ERRO: falta a url")
     caso("normal", ini(s3=LOCAL), "OK", "exemplo/boneco.glb: baixado", "0 com falha")
+    caso("exemplo-antigo", ini("banco = customduke\ncolecao = personagens\ncampo = conteudo", LOCAL), "OK", "test.personagensDef")
     caso("ini-txt", ini(s3=LOCAL), "OK", "AVISO: usando a configuração", arquivo="personagens-online.ini.txt")
     caso("exemplo-preenchido", ini(s3=LOCAL), "OK", arquivo="personagens-online.exemplo.ini")
     caso("utf16", ini(s3=LOCAL), "OK", "0 com falha", codificacao="utf-16")
