@@ -88,9 +88,9 @@ personagens do jogo eles substituem.
        action "PLYINGDEAD" "Death:once"
 
        // Mãos e arma na tela (primeira pessoa). Sem este bloco, o jogo usa o
-       // próprio modelo do corpo: acha o osso da mão direita e o da cabeça
-       // pelo nome (RightHand, Head... como no Mixamo), toca a animação do
-       // PSTAND e, ao atirar, uma animação com "Shoot" ou "Fire" no nome.
+       // próprio modelo do corpo: acha o osso da mão direita e mostra só esse
+       // braço. A pose vem da animação de tiro (nome com shoot, fire ou tiro);
+       // sem ela, o braço da pose parada é virado para a frente.
        // Se o modelo não tiver um osso de mão direita, ficam as mãos do Duke.
        primeirapessoa
        {

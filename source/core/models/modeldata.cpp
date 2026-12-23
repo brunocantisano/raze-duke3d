@@ -190,7 +190,9 @@ PlayableCharacter* ModelManager::AddCharacter(const char* name)
     characters.Reserve(1);
     characters.Last() = {};
     characters.Last().name = name;
-    if (activeCharacter < 0 && wantedCharacter.IsNotEmpty() && !wantedCharacter.CompareNoCase(name))
+    // the choice saved in the ini never runs the CVAR's callback, so it is read here
+    FString wanted = wantedCharacter.IsNotEmpty() ? wantedCharacter : FString(*personagem);
+    if (activeCharacter < 0 && wanted.IsNotEmpty() && !wanted.CompareNoCase(name))
         activeCharacter = characters.Size() - 1;
     return &characters.Last();
 }

@@ -1617,9 +1617,10 @@ static bool parseModelHudBlock(FScanner& sc)
 //===========================================================================
 //
 // raze-duke3d: first person settings guessed from the body model of a
-// character that has no primeirapessoa block: right hand on screen, head
-// hidden, idle animation of the standing player, a "shoot"/"fire" animation
-// when firing.
+// character that has no primeirapessoa block: only the right arm on screen (the
+// body would cover the view) and a "shoot"/"fire" animation when firing, whose
+// first moment is also the idle pose. Without such an animation the arm of the
+// standing player is used, turned to point forward.
 //
 //===========================================================================
 
@@ -1630,7 +1631,7 @@ static void SetupAutomaticFirstPerson(PlayableCharacter& ch, int modelid, TMap<u
 	auto glb = dynamic_cast<FGLTFModel*>(Models[desc.modelID]);
 	if (!glb) return;
 
-	FString hand = glb->GuessRightHandBone(), head = glb->GuessHeadBone();
+	FString hand = glb->GuessRightHandBone();
 	if (hand.IsEmpty()) return;
 
 	FirstPersonModel fp;
@@ -1638,7 +1639,9 @@ static void SetupAutomaticFirstPerson(PlayableCharacter& ch, int modelid, TMap<u
 	fp.automatic = true;
 	fp.handBone = hand;
 	fp.handAuto = false;
-	if (head.IsNotEmpty()) fp.hiddenBones.Push(head);
+	fp.position = { 15, 5, -5 };	// nothing but the arm: it can come up closer to the crosshair
+	fp.hasPosition = true;
+	fp.onlyBone = glb->GuessArmBone(hand.GetChars());
 
 	FirstPersonWeapon w;
 	if (auto stand = desc.actionFrames.CheckKey(FName("PSTAND"))) w.idleFrame = *stand;
@@ -1656,8 +1659,17 @@ static void SetupAutomaticFirstPerson(PlayableCharacter& ch, int modelid, TMap<u
 		if (l.IndexOf("shoot") >= 0 || l.IndexOf("fire") >= 0 || l.IndexOf("atir") >= 0 || l.IndexOf("tiro") >= 0)
 		{
 			w.fireFrame = 2 + int(i) * 2;	// played once (see FGLTFModel::FindFrame)
+			w.idleFrame = 1 + int(i) * 2;
+			fp.idleStill = true;
 			break;
 		}
+	}
+	FVector3 from, to;
+	if (w.fireFrame < 0 && glb->BonePosition(w.idleFrame, 0, glb->FindBone(fp.onlyBone.GetChars()), from)
+		&& glb->BonePosition(w.idleFrame, 0, glb->FindBone(hand.GetChars()), to))
+	{
+		// +Z is the model's front; the arm ends up slightly above the horizontal
+		fp.pitch = float(atan2(to.Y - from.Y, to.Z - from.Z) * 180. / M_PI) - 15.f;
 	}
 	fp.weapons.Insert(FName("*"), w);
 	ch.firstPerson = std::move(fp);

@@ -31,14 +31,16 @@ public:
 	// Bone matrices for a frame code (see above) at animTime seconds since the
 	// animation started.
 	// hiddenNodes: bones collapsed together with their children (see GltfRig::Rig::Pose).
-	void CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones, const std::vector<int>* hiddenNodes = nullptr) const;
+	// onlyBone: everything but this bone and its children is collapsed.
+	void CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones, const std::vector<int>* hiddenNodes = nullptr, int onlyBone = -1) const;
 	int NumBones() const { return rig.NumBones(); }
 	int FindBone(const char* name) const { return rig.FindNode(name); }
 	const std::vector<std::string>& BoneNames() const { return rig.nodeNames; }
 	const std::vector<GltfRig::Clip>& Clips() const { return rig.clips; }
 	// Guesses bones by their usual names (Mixamo, Blender, ...): "" if none.
 	FString GuessRightHandBone() const;
-	FString GuessHeadBone() const;
+	// the upper arm the given hand hangs from
+	FString GuessArmBone(const char* hand) const;
 	// position of a bone for a frame code (see above) at animTime seconds
 	bool BonePosition(int frame, double animTime, int bone, FVector3& pos) const;
 

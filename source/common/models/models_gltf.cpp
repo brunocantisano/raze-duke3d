@@ -211,14 +211,18 @@ FString FGLTFModel::GuessRightHandBone() const
 	return "";
 }
 
-FString FGLTFModel::GuessHeadBone() const
+FString FGLTFModel::GuessArmBone(const char* hand) const
 {
-	for (auto& n : rig.nodeNames)
+	int first = rig.ParentNode(rig.FindNode(hand)), arm = -1;
+	// the last "arm" on the way up (forearm, twist bones, upper arm)...
+	for (int n = first, steps = 0; n >= 0 && steps < 6; n = rig.ParentNode(n), steps++)
 	{
-		auto l = LowerCase(n);
-		if ((Has(l, "head") || Has(l, "cabec")) && !Has(l, "top") && !Has(l, "end")) return n.c_str();
+		auto l = LowerCase(rig.nodeNames[n]);
+		if ((Has(l, "arm") || Has(l, "brac")) && !Has(l, "armature")) arm = n;
 	}
-	return "";
+	// ...or the hand's grandparent when the names do not tell
+	if (arm < 0) arm = rig.ParentNode(first) >= 0 ? rig.ParentNode(first) : first;
+	return arm >= 0 ? rig.nodeNames[arm].c_str() : "";
 }
 
 bool FGLTFModel::BonePosition(int frame, double animTime, int bone, FVector3& pos) const
@@ -232,7 +236,7 @@ bool FGLTFModel::BonePosition(int frame, double animTime, int bone, FVector3& po
 	return true;
 }
 
-void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones, const std::vector<int>* hiddenNodes) const
+void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones, const std::vector<int>* hiddenNodes, int onlyBone) const
 {
 	int clip = -1;
 	float t = 0;
@@ -252,7 +256,7 @@ void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bon
 
 	int n = rig.NumBones();
 	TArray<float> mats(n * 16, true);
-	rig.Pose(clip, t, mats.Data(), hiddenNodes);
+	rig.Pose(clip, t, mats.Data(), hiddenNodes, nullptr, onlyBone);
 	bones.Resize(n);
 	for (int i = 0; i < n; i++) bones[i].loadMatrix(&mats[i * 16]);
 }

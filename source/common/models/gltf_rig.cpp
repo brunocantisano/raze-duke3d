@@ -725,7 +725,7 @@ static void SampleChannel(const Channel& ch, float time, float* out)
 	}
 }
 
-void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<int>* hiddenNodes, std::vector<float>* outGlobals) const
+void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<int>* hiddenNodes, std::vector<float>* outGlobals, int onlyNode) const
 {
 	size_t n = nodes.size();
 	std::vector<float> t(n * 3), r(n * 4), s(n * 3);
@@ -787,6 +787,20 @@ void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<
 			float* g = &global[i * 16];
 			const float* tg = &global[top * 16];
 			float tx = tg[12], ty = tg[13], tz = tg[14];
+			memset(g, 0, 16 * sizeof(float));
+			g[12] = tx; g[13] = ty; g[14] = tz; g[15] = 1;
+		}
+	}
+
+	if (onlyNode >= 0 && onlyNode < (int)n)
+	{
+		const float tx = global[onlyNode * 16 + 12], ty = global[onlyNode * 16 + 13], tz = global[onlyNode * 16 + 14];
+		for (size_t i = 0; i < n; i++)
+		{
+			int c = (int)i;
+			while (c >= 0 && c != onlyNode) c = nodes[c].parent;
+			if (c >= 0) continue;
+			float* g = &global[i * 16];
 			memset(g, 0, 16 * sizeof(float));
 			g[12] = tx; g[13] = ty; g[14] = tz; g[15] = 1;
 		}

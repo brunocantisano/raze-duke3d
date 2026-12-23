@@ -75,6 +75,8 @@ struct FirstPersonModel
 	float scale = 0;		// game units per model unit, 0 = use height
 	float yaw = 0, pitch = 0;	// extra rotation in degrees
 	bool automatic = false;	// guessed from the body model (no primeirapessoa block)
+	bool idleStill = false;	// hold the first moment of the idle animation
+	FString onlyBone;		// show only this bone and what hangs from it, "" = everything
 	TArray<FString> hiddenBones;
 	TMap<FName, FirstPersonWeapon> weapons;	// weapon name -> animations, "*" = any weapon
 };
