@@ -1,0 +1,62 @@
+DUKE NUKEM 3D - CÓDIGO ORIGINAL DE 2003 COMPILADO
+================================================
+
+O que é
+-------
+DUKE3D.EXE compilado a partir do código-fonte que a 3D Realms liberou em
+1º de abril de 2003 (Duke Nukem 3D v1.5, licença GPL, ver GNU.TXT). Foi
+compilado com o Open Watcom 2 usando as mesmas opções do MAKEFILE original.
+O executável já traz o extensor DOS/32A embutido, então não precisa do
+DOS4GW.EXE.
+
+É um programa de DOS, igual ao de 1996. No Windows de hoje ele só roda
+dentro de um emulador de DOS: o DOSBox.
+
+O que NÃO vem aqui
+------------------
+O código-fonte não inclui as fases, texturas, sons e músicas: tudo isso
+fica no arquivo DUKE3D.GRP do jogo, que continua sendo da 3D Realms e não
+pode ser distribuído. Compilar o código não traz as fases completas.
+
+Este executável é o da versão completa (Atomic Edition 1.4/1.5). Ele
+precisa do DUKE3D.GRP da versão completa, de uns 44 MB (por exemplo o do
+CD 1.5, da GOG ou da Steam "Atomic Edition"). O GRP da versão shareware
+(uns 11 MB, só o primeiro episódio) não funciona direito com ele.
+
+Como jogar no Windows
+---------------------
+1. Instale o DOSBox: https://www.dosbox.com (0.74-3) ou
+   https://www.dosbox-staging.org
+2. Extraia este zip numa pasta.
+3. Copie para essa pasta o DUKE3D.GRP do seu jogo. Se o seu jogo tiver
+   SETUP.EXE e DUKE3D.CFG, copie também: eles configuram som e controles.
+4. Dê dois cliques em JOGAR.bat.
+5. Na primeira vez o jogo pergunta "COPY INTERNAL DEFAULTS TO DIRECTORY
+   (Y/n)?": aperte Y. Ele extrai os arquivos .CON de dentro do GRP.
+
+Para configurar o som, rode o SETUP.EXE do jogo original dentro do DOSBox
+e escolha Sound Blaster 16, porta 220, IRQ 7, DMA 1 (os valores do
+dosbox-duke3d.conf).
+
+Como compilar
+-------------
+- Linux: WATCOM=/caminho/do/openwatcom ./build.sh
+- Windows: abra o prompt do Open Watcom 2 e rode build.bat
+O resultado fica em source/duke3d.exe.
+
+Mudanças em relação ao zip de 2003
+----------------------------------
+O Open Watcom atual é mais rígido que o Watcom 11 de 2003. Foram feitas só
+estas correções, sem mudar o jogo:
+- source/: nomes de arquivos em minúsculas e #include em minúsculas (para
+  compilar também no Linux).
+- duke3d.h: a função sound() do jogo passa a se chamar duke_sound() para
+  não colidir com a sound() do i86.h do compilador.
+- funct.h e sounds.c: TestCallBack(long) virou TestCallBack(unsigned long),
+  igual à declaração do duke3d.h.
+- rts.c: conversão explícita (void **) na chamada de SafeRealloc.
+- duke3d.lnk (antes MAKEFILE.LNK): linka com o DOS/32A em vez do DOS/4G e
+  com "option nocaseexact", como o linker do Watcom antigo fazia.
+Os arquivos ENGINE.OBJ, CACHE1D.OBJ, MMULTI.OBJ, A.OBJ e as bibliotecas
+.LIB são os mesmos já compilados que vieram no zip de 2003. O código do
+motor Build (do Ken Silverman) está em SRC/.

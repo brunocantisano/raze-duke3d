@@ -1,0 +1,58 @@
+name: Duke3D original 2003 (DOS)
+
+# Compila o código-fonte original do Duke Nukem 3D 1.5 (liberado em 2003) com o
+# Open Watcom 2, como o MAKEFILE original, e publica o DUKE3D.EXE num Release.
+# O executável é de DOS: no Windows ele roda dentro do DOSBox.
+on:
+  push:
+    paths:
+      - 'original-2003/**'
+      - '.github/workflows/original-2003.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Instalar Open Watcom 2
+      run: |
+        mkdir -p "$RUNNER_TEMP/ow"
+        curl -sSfL -o ow.tar.xz https://github.com/open-watcom/open-watcom-v2/releases/download/Current-build/ow-snapshot.tar.xz
+        tar xf ow.tar.xz -C "$RUNNER_TEMP/ow"
+        rm ow.tar.xz
+
+    - name: Compilar DUKE3D.EXE
+      run: WATCOM="$RUNNER_TEMP/ow" ./original-2003/build.sh
+
+    - name: Montar pacote
+      run: |
+        mkdir -p pkg
+        cp original-2003/source/duke3d.exe pkg/DUKE3D.EXE
+        cp original-2003/LEIAME.txt original-2003/GNU.TXT pkg/
+        cp original-2003/dosbox-duke3d.conf original-2003/JOGAR.bat pkg/
+        cd pkg && zip -q ../duke3d-original-2003-dos.zip *
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: duke3d-original-2003-dos
+        path: pkg
+
+    - name: Publicar Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if [[ "${{ github.ref }}" == "refs/heads/master" ]]; then
+          tag="original-2003-${{ github.run_number }}"; extra=""
+          title="Duke3D original 2003 (DOS) - build ${{ github.run_number }}"
+        else
+          tag="teste-original-2003-${{ github.run_number }}"; extra="--prerelease"
+          title="Teste Duke3D original 2003 (DOS) - build ${{ github.run_number }}"
+        fi
+        gh release create "$tag" duke3d-original-2003-dos.zip \
+          --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+          --title "$title" --latest=false $extra \
+          --notes "DUKE3D.EXE compilado do código-fonte original de 2003 (commit ${{ github.sha }}). É um programa de DOS: rode no DOSBox. Não inclui os dados do jogo (DUKE3D.GRP). Leia o LEIAME.txt."

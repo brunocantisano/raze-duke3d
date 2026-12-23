@@ -1,0 +1,14 @@
+actors.obj
+animlib.obj
+config.obj
+game.obj
+gamedef.obj
+global.obj
+menues.obj
+player.obj
+premap.obj
+rts.obj
+sector.obj
+sounds.obj
+duke3d.exe
+duke3d.map

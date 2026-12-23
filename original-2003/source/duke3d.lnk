@@ -1,0 +1,8 @@
+system dos32a
+option map
+option stack=90k
+option nocaseexact
+name duke3d.exe
+file game.obj,actors.obj,gamedef.obj,global.obj,menues.obj,player.obj,premap.obj,sector.obj,sounds.obj,rts.obj,config.obj
+file engine.obj,cache1d.obj,mmulti.obj,a.obj,animlib.obj
+library audio_wf.lib,mact/mact386.lib,butwcd4.lib
