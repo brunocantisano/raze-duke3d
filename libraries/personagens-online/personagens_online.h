@@ -25,4 +25,8 @@ namespace PersonagensOnline
 	// ou vazio se não há personagens online. As mensagens saem por "log" e
 	// "progresso" recebe um texto curto enquanto espera; ambos na thread que chama.
 	std::string Esperar(const LogFunc& log, const std::function<void(const std::string&)>& progresso);
+
+	// Acrescenta uma linha ao personagens-online.log depois da busca, para o jogo
+	// contar ali o que conseguiu carregar.
+	void Registrar(const std::string& texto);
 }

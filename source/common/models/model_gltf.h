@@ -13,6 +13,10 @@
 // Frame names in .def files are "ClipName" (loop), "ClipName:once" or "rest".
 //
 
+// raze-duke3d: what went wrong while loading the player's models, for a message
+// that is easier to find than the console.
+extern TArray<FString> ModelProblems;
+
 class FGLTFModel : public FModel
 {
 public:

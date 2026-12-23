@@ -582,6 +582,20 @@ class Busca
 		progresso = texto;
 	}
 
+	// Cabeçalho do GLB: "glTF", versão e tamanho total, em little endian.
+	void ConferirGlb(const std::string& nome, const fs::path& caminho)
+	{
+		if (Minusculas(nome).rfind(".glb") != nome.size() - 4) return;
+		unsigned char c[12] = {};
+		std::ifstream f(caminho, std::ios::binary);
+		f.read((char*)c, sizeof c);
+		std::error_code ec;
+		auto tamanho = fs::file_size(caminho, ec);
+		uint32_t declarado = c[8] | c[9] << 8 | c[10] << 16 | (uint32_t)c[11] << 24;
+		if (memcmp(c, "glTF", 4) != 0) Log(Nivel::Erro, "S3: " + nome + ": o conteúdo não é um GLB; envie o arquivo de novo pelo site");
+		else if (declarado > tamanho) Log(Nivel::Erro, "S3: " + nome + ": o GLB está incompleto (" + std::to_string(tamanho) + " de " + std::to_string(declarado) + " bytes); envie de novo pelo site");
+	}
+
 	void BaixarArquivos(const Ini& ini, const std::string& def, const fs::path& raiz, const fs::path& arquivos)
 	{
 		S3 s3(ini, cancelar);
@@ -612,6 +626,7 @@ class Busca
 				GravarEtags(raiz / "etags.txt", etags);
 				baixados++;
 				Log(Nivel::Info, "S3: " + nome + ": baixado");
+				ConferirGlb(nome, destino);
 				break;
 			case S3::Resultado::SemMudanca:
 				iguais++;
@@ -725,12 +740,14 @@ public:
 };
 
 std::unique_ptr<Busca> atual;
+fs::path caminhoLog;
 
 } // namespace
 
 void Iniciar(const std::string& pasta)
 {
 	atual.reset();
+	caminhoLog = fs::u8path(pasta) / NomeLog;
 	atual = std::make_unique<Busca>(pasta);
 }
 
@@ -740,6 +757,12 @@ std::string Esperar(const LogFunc& log, const std::function<void(const std::stri
 	auto r = atual->Esperar(log, progresso);
 	atual.reset();
 	return r;
+}
+
+void Registrar(const std::string& texto)
+{
+	if (caminhoLog.empty()) return;
+	std::ofstream(caminhoLog, std::ios::app) << texto << std::endl;
 }
 
 } // namespace PersonagensOnline

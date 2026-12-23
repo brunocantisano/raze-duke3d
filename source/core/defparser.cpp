@@ -1441,6 +1441,17 @@ static bool parseModelFrameBlock(FScanner& sc, FixedBitArray<1024>& usedframes)
 		pos.Message(MSG_WARNING, "smoothduration out of range");
 		smoothduration = 1.0;
 	}
+	// raze-duke3d: a wrong animation name must not make the whole character
+	// disappear, so a GLB falls back to its first animation.
+	auto& desc = modelManager.modelDescs[mdglobal.lastmodelid];
+	auto glb = dynamic_cast<FGLTFModel*>(Models[desc.modelID]);
+	if (glb && glb->FindFrame(framename.GetChars(), true) == FErr_NotFound)
+	{
+		FString first = glb->Clips().empty() ? "rest" : glb->Clips()[0].name.c_str();
+		pos.Message(MSG_WARNING, "%s: Invalid frame name, using '%s'", framename.GetChars(), first.GetChars());
+		ModelProblems.Push(FStringf("linha %d: o modelo não tem a animação '%s'; usando '%s'", pos.ScriptLine, framename.GetChars(), first.GetChars()));
+		framename = first;
+	}
 	for (int i = starttile; i <= endtile && ok; i++)
 	{
 		int res = modelManager.DefineFrame(mdglobal.lastmodelid, framename.GetChars(), i, max(0, mdglobal.modelskin), smoothduration, pal);
@@ -1744,6 +1755,7 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 	if (mdglobal.lastmodelid < 0)
 	{
 		pos.Message(MSG_WARNING, "Unable to load model file '%s'", modelfn.GetChars());
+		ModelProblems.Push(FStringf("linha %d: não foi possível carregar o modelo '%s'", pos.ScriptLine, modelfn.GetChars()));
 		sc.RestorePos(blockend);
 		sc.CheckString("}");
 		return;
@@ -1806,6 +1818,7 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 		if (mdglobal.lastmodelid >= 0)
 		{
 			pos.Message(MSG_ERROR, "Removing model %d due to errors.", mdglobal.lastmodelid);
+			ModelProblems.Push(FStringf("linha %d: o modelo '%s' foi descartado porque o bloco dele tem erros", pos.ScriptLine, modelfn.GetChars()));
 			modelManager.UndefineModel(mdglobal.lastmodelid);
 		}
 	}

@@ -11,7 +11,8 @@ personagens do jogo eles substituem.
    - De pé, com o eixo +Y para cima e olhando para +Z (o padrão do glTF/Blender).
    - Os pés na altura 0. O tamanho não importa: o jogo ajusta o modelo para ficar
      da altura do sprite original que ele substitui.
-   - Ossos e animações são opcionais. Até 256 ossos.
+   - Ossos e animações são opcionais. Até 256 ossos que movam
+     alguma parte do modelo; repetidos e sem uso não contam, e o excesso é juntado.
    - Cada animação tem um nome (no Blender, o nome da Action). Se a animação não
      tiver nome, ela se chama anim0, anim1, ...
 

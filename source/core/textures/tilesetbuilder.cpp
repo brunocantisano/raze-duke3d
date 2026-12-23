@@ -44,6 +44,11 @@
 #include "printf.h"
 #include "m_argv.h"
 #include "gamestruct.h"
+#include "models/modeldata.h"
+#include "model_gltf.h"
+#ifdef PERSONAGENS_ONLINE
+#include "personagens_online.h"
+#endif
 
 const char* G_DefFile(void);
 void loaddefinitionsfile(TilesetBuildInfo& info, const char* fn, bool cumulative = false, bool maingrp = false);
@@ -98,6 +103,33 @@ CCMD(tilecrc)
 //
 //---------------------------------------------------------------------------
 
+void I_ShowCharacterProblems(const char* text);
+
+// raze-duke3d: tells the player what personagens.def resulted in. The summary
+// goes to the console and to personagens-online.log, problems also to a message
+// box, because a model that fails to load just leaves the original sprite.
+static void ReportCharacters()
+{
+	if (fileSystem.FindFile("personagens.def") < 0) return;
+
+	FString names;
+	for (auto& ch : modelManager.characters)
+	{
+		if (names.IsNotEmpty()) names += ", ";
+		names += ch.name;
+	}
+	FStringf summary("personagens.def: %u modelo(s) carregado(s); para escolher no menu: %s", modelManager.modelDescs.Size(), names.IsNotEmpty() ? names.GetChars() : "nenhum");
+	Printf("%s\n", summary.GetChars());
+
+	FString problems;
+	for (auto& p : ModelProblems) problems.AppendFormat("%s\n", p.GetChars());
+#ifdef PERSONAGENS_ONLINE
+	PersonagensOnline::Registrar(summary.GetChars());
+	for (auto& p : ModelProblems) PersonagensOnline::Registrar((FString("ERRO: ") + p).GetChars());
+#endif
+	if (problems.IsNotEmpty()) I_ShowCharacterProblems(problems.GetChars());
+}
+
 static void LoadDefinitions(TilesetBuildInfo& info)
 {
 	for (unsigned i = 0; i < info.tile.Size(); i++)
@@ -142,7 +174,9 @@ static void LoadDefinitions(TilesetBuildInfo& info)
 
 	// raze-duke3d: every personagens.def found in any loaded folder or archive
 	// (see the 'personagens' folder in initfs.cpp) is loaded.
+	ModelProblems.Clear();
 	loaddefinitionsfile(info, "personagens.def", true);
+	ReportCharacters();
 
 	if (GameStartupInfo.def.IsNotEmpty())
 	{

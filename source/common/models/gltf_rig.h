@@ -118,6 +118,8 @@ private:
 
 	std::vector<Node> nodes;
 	std::vector<Bone> bones;
+	std::vector<int> skeleton;	// joint nodes of the skin the animations move
+	friend class SkinJoints;
 
 	void ComputeBounds();
 };

@@ -96,12 +96,15 @@ static FTextureID TextureFromMemory(const char* name, const uint8_t* data, size_
 //
 //===========================================================================
 
+TArray<FString> ModelProblems;
+
 bool FGLTFModel::Load(const char* path, int lumpnum, const char* buffer, int length)
 {
 	std::string error;
 	if (!rig.Load(buffer, length, error))
 	{
 		Printf(TEXTCOLOR_RED "GLB: could not load '%s': %s\n", fileSystem.GetFileFullName(lumpnum), error.c_str());
+		ModelProblems.Push(FStringf("%s: %s", fileSystem.GetFileFullName(lumpnum), error.c_str()));
 		return false;
 	}
 

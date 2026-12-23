@@ -342,6 +342,15 @@ static int FileSystemPrintf(FSMessageLevel level, const char* fmt, ...)
 
 void I_SetWindowTitle(const char* caption);
 
+// Nobody looks at the console during startup, so failures get a message box.
+void I_ShowCharacterProblems(const char* text)
+{
+#if defined _WIN32 && defined PERSONAGENS_ONLINE
+	FStringf message("%s\nDetalhes em personagens-online.log, ao lado do raze.exe.", text);
+	MessageBoxW(nullptr, message.WideString().c_str(), L"Personagens", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TASKMODAL);
+#endif
+}
+
 static FString GetOnlineCharacters()
 {
 #ifdef PERSONAGENS_ONLINE
@@ -369,14 +378,7 @@ static FString GetOnlineCharacters()
 	};
 	FString dir = PersonagensOnline::Esperar(log, progress).c_str();
 	if (!title.empty()) I_SetWindowTitle(nullptr);
-#ifdef _WIN32
-	// Nobody looks at the console during startup, so failures get a message box.
-	if (failed)
-	{
-		problems += "Detalhes em personagens-online.log, ao lado do raze.exe.";
-		MessageBoxW(nullptr, WideString(problems.c_str()).c_str(), L"Personagens online", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TASKMODAL);
-	}
-#endif
+	if (failed) I_ShowCharacterProblems(problems.c_str());
 	return dir;
 #else
 	return "";
