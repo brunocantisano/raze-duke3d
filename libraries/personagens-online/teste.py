@@ -1,7 +1,8 @@
 """Testa a busca de personagens com um MongoDB local, um S3 local e a AWS real.
 
-Uso: python teste.py <personagens-online-teste> <mongod> <certificado.pem>
-O .pem precisa ter certificado e chave (autoassinado). Requer pymongo.
+Uso: python teste.py <personagens-online-teste> <mongod> <servidor.pem> <ca.pem>
+servidor.pem tem certificado e chave; ca.pem é outro certificado qualquer, que o
+mongod exige mas não usa aqui (no Windows ele recusa o mesmo nos dois papéis). Requer pymongo.
 """
 import datetime
 import functools
@@ -15,7 +16,7 @@ import time
 
 import pymongo
 
-EXE, MONGOD, PEM = sys.argv[1:]
+EXE, MONGOD, PEM, CA = sys.argv[1:]
 BASE = pathlib.Path(tempfile.mkdtemp())
 DEF = 'model "exemplo/boneco.glb"\n{\n  scale 1.0\n}\n'
 GLB = b"glTF" + bytes(range(256)) * 400
@@ -75,7 +76,7 @@ raiz = BASE / "s3"
 servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 9000), functools.partial(S3Local, directory=str(raiz)))
 threading.Thread(target=servidor.serve_forever, daemon=True).start()
 
-processos = [abrir_mongod(27017), abrir_mongod(27019, "--tlsMode", "requireTLS", "--tlsCertificateKeyFile", PEM, "--tlsCAFile", PEM,
+processos = [abrir_mongod(27017), abrir_mongod(27019, "--tlsMode", "requireTLS", "--tlsCertificateKeyFile", PEM, "--tlsCAFile", CA,
                                               "--tlsAllowConnectionsWithoutCertificates")]
 try:
     simples = gravar(27017)

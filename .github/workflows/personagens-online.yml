@@ -26,6 +26,7 @@ jobs:
         MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -addext extendedKeyUsage=serverAuth,clientAuth -nodes -days 2 -subj /CN=localhost -keyout chave.pem -out cert.pem
         openssl rsa -in chave.pem -traditional -out chave-rsa.pem
         cat cert.pem chave-rsa.pem > mongo.pem
+        MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=ca-teste -keyout ca-chave.pem -out ca.pem
         mongod=$(ls -d "/c/Program Files/MongoDB/Server"/*/bin/mongod.exe | tail -1)
         exe=$(find build -name personagens-online-teste.exe | head -1)
-        PYTHONUTF8=1 python libraries/personagens-online/teste.py "$exe" "$(cygpath -w "$mongod")" mongo.pem
+        PYTHONUTF8=1 python libraries/personagens-online/teste.py "$exe" "$(cygpath -w "$mongod")" mongo.pem ca.pem
