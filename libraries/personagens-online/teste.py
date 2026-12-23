@@ -97,7 +97,7 @@ try:
     caso("campo-diferente", ini("colecao = outronome", LOCAL), "OK", "usando 'texto'")
     caso("colecao-errada", ini("colecao = nada"), "SEM PERSONAGENS", "outronome", "bancos:")
     # Domínio de testes público dos drivers do MongoDB: o SRV aponta para localhost:27017.
-    caso("srv", ini(s3=LOCAL, url="mongodb+srv://test1.test.build.10gen.cc/?tls=false"), "OK", "0 com falha")
+    caso("srv", ini(s3=LOCAL, url="mongodb+srv://test3.test.build.10gen.cc/?tls=false"), "OK", "0 com falha")
     caso("tls", ini(s3=LOCAL, url="mongodb://127.0.0.1:27019/?tls=true&tlsAllowInvalidCertificates=true"), "OK", "0 com falha")
     caso("senha-com-arroba", ini(url="mongodb://a:segredo@parte@127.0.0.1/"), "SEM PERSONAGENS", "%40", proibido=["parte"])
     # A AWS real reconhece o pedido e só recusa a chave, que é de exemplo.
