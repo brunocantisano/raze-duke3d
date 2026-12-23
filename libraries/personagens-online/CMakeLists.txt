@@ -80,3 +80,6 @@ find_package( Threads REQUIRED )
 add_library( personagens-online STATIC personagens_online.cpp personagens_online.h )
 target_include_directories( personagens-online PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} )
 target_link_libraries( personagens-online PRIVATE mongoc::static CURL::libcurl_static Threads::Threads )
+
+add_executable( personagens-online-teste EXCLUDE_FROM_ALL teste.cpp )
+target_link_libraries( personagens-online-teste PRIVATE personagens-online )

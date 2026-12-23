@@ -24,6 +24,18 @@ namespace
 {
 
 const char* const NomeIni = "personagens-online.ini";
+const char* const NomeLog = "personagens-online.log";
+
+// Onde procurar a configuração. Além do nome certo, aceita os enganos comuns no
+// Windows: o Bloco de Notas acrescentar .txt e o exemplo ser preenchido sem
+// trocar o nome.
+const char* const LugaresDoIni[] =
+{
+	NomeIni,
+	"personagens-online.ini.txt",
+	"personagens/personagens-online.ini",
+	"personagens-online.exemplo.ini",
+};
 const char* const NomeDef = "personagens.def";
 
 //==========================================================================
@@ -72,6 +84,24 @@ bool GravarArquivo(const fs::path& caminho, const std::string& dados)
 	return !ec;
 }
 
+// O Bloco de Notas pode salvar em UTF-16 ("Unicode"). O que importa no ini é
+// ASCII, mas os demais caracteres do plano básico também são convertidos.
+std::string ParaUtf8(const std::string& s)
+{
+	if (s.compare(0, 3, "\xEF\xBB\xBF") == 0) return s.substr(3);
+	bool le = s.compare(0, 2, "\xFF\xFE") == 0, be = s.compare(0, 2, "\xFE\xFF") == 0;
+	if (!le && !be) return s;
+	std::string r;
+	for (size_t i = 2; i + 1 < s.size(); i += 2)
+	{
+		unsigned a = (unsigned char)s[i], b = (unsigned char)s[i + 1], c = le ? a | b << 8 : a << 8 | b;
+		if (c < 0x80) r += (char)c;
+		else if (c < 0x800) { r += (char)(0xC0 | c >> 6); r += (char)(0x80 | (c & 63)); }
+		else { r += (char)(0xE0 | c >> 12); r += (char)(0x80 | (c >> 6 & 63)); r += (char)(0x80 | (c & 63)); }
+	}
+	return r;
+}
+
 //==========================================================================
 //
 // personagens-online.ini
@@ -87,10 +117,11 @@ class Ini
 	std::map<std::string, std::string> valores;
 
 public:
-	explicit Ini(std::string texto)
+	Ini() = default;
+
+	explicit Ini(const std::string& texto)
 	{
-		if (texto.compare(0, 3, "\xEF\xBB\xBF") == 0) texto.erase(0, 3);
-		std::istringstream ss(texto);
+		std::istringstream ss(ParaUtf8(texto));
 		std::string linha, secao;
 		while (std::getline(ss, linha))
 		{
@@ -193,9 +224,24 @@ std::vector<std::string> ArquivosCitados(const std::string& def)
 template<class T, void (*Destruir)(T*)> struct Destruidor { void operator()(T* p) const { Destruir(p); } };
 template<class T, void (*Destruir)(T*)> using Dono = std::unique_ptr<T, Destruidor<T, Destruir>>;
 
+std::string Juntar(char** nomes)
+{
+	std::string r;
+	for (char** n = nomes; n && *n; n++) r += (r.empty() ? "" : ", ") + std::string(*n);
+	bson_strfreev(nomes);
+	return r.empty() ? "nada" : r;
+}
+
+// Para quando o campo configurado não existe: o texto de um .def é reconhecível.
+bool PareceDef(const std::string& texto)
+{
+	auto t = Minusculas(texto);
+	return t.find("model") != std::string::npos && t.find(".glb") != std::string::npos && t.find('{') != std::string::npos;
+}
+
 // Junta o campo de conteúdo de todos os documentos encontrados, em ordem de _id.
 // Assim o site pode guardar um documento só ou um por personagem.
-bool BuscarDef(const Ini& ini, std::string& def, std::string& erro)
+bool BuscarDef(const Ini& ini, const LogFunc& log, std::string& def, std::string& erro)
 {
 	mongoc_init();
 	// Sem isto o driver escreve direto no stderr.
@@ -229,6 +275,8 @@ bool BuscarDef(const Ini& ini, std::string& def, std::string& erro)
 	std::string campo = ini.Ler("mongo.campo", "conteudo");
 	std::string filtroTexto = ini.Ler("mongo.filtro", "{}");
 
+	log(Nivel::Info, "MongoDB: lendo " + banco + "." + colecao + ", campo '" + campo + "', filtro " + filtroTexto);
+
 	Dono<bson_t, bson_destroy> filtro(bson_new_from_json((const uint8_t*)filtroTexto.c_str(), (ssize_t)filtroTexto.size(), &e));
 	if (!filtro)
 	{
@@ -256,11 +304,30 @@ bool BuscarDef(const Ini& ini, std::string& def, std::string& erro)
 		{
 			while (bson_iter_next(&raiz)) campos += (campos.empty() ? "" : ", ") + std::string(bson_iter_key(&raiz));
 		}
-		if (!bson_iter_init(&raiz, doc) || !bson_iter_find_descendant(&raiz, campo.c_str(), &valor) || !BSON_ITER_HOLDS_UTF8(&valor)) continue;
+		std::string texto;
 		uint32_t tamanho = 0;
-		const char* texto = bson_iter_utf8(&valor, &tamanho);
-		def.append(texto, tamanho);
-		def += '\n';
+		if (bson_iter_init(&raiz, doc) && bson_iter_find_descendant(&raiz, campo.c_str(), &valor) && BSON_ITER_HOLDS_UTF8(&valor))
+		{
+			const char* t = bson_iter_utf8(&valor, &tamanho);
+			texto.assign(t, tamanho);
+		}
+		else if (bson_iter_init(&raiz, doc))
+		{
+			while (bson_iter_next(&raiz))
+			{
+				if (!BSON_ITER_HOLDS_UTF8(&raiz)) continue;
+				const char* t = bson_iter_utf8(&raiz, &tamanho);
+				texto.assign(t, tamanho);
+				if (PareceDef(texto))
+				{
+					log(Nivel::Aviso, "MongoDB: um documento não tem o campo '" + campo + "'; usando '" + bson_iter_key(&raiz) + "'");
+					break;
+				}
+				texto.clear();
+			}
+		}
+		if (texto.empty()) continue;
+		def += texto + '\n';
 		comConteudo++;
 	}
 	if (mongoc_cursor_error(cursor.get(), &e))
@@ -269,11 +336,19 @@ bool BuscarDef(const Ini& ini, std::string& def, std::string& erro)
 		if (e.domain == MONGOC_ERROR_SERVER_SELECTION) erro += " (no Atlas, confira se o seu IP está liberado em Network Access)";
 		return false;
 	}
+	log(Nivel::Info, "MongoDB: " + std::to_string(documentos) + " documento(s), " + std::to_string(comConteudo) + " com conteúdo");
 	if (comConteudo == 0)
 	{
-		erro = documentos == 0
-			? "MongoDB: nenhum documento em " + banco + "." + colecao + " com o filtro " + filtroTexto
-			: "MongoDB: os documentos de " + banco + "." + colecao + " não têm o campo de texto '" + campo + "' (campos encontrados: " + campos + ")";
+		if (documentos == 0)
+		{
+			erro = "MongoDB: nenhum documento em " + banco + "." + colecao + " com o filtro " + filtroTexto;
+			// Mostra o que existe, para corrigir o ini. O usuário pode não ter
+			// permissão para listar; nesse caso fica só a mensagem acima.
+			Dono<mongoc_database_t, mongoc_database_destroy> bd(mongoc_client_get_database(cliente.get(), banco.c_str()));
+			if (char** nomes = mongoc_database_get_collection_names_with_opts(bd.get(), nullptr, &e)) erro += "; coleções em " + banco + ": " + Juntar(nomes);
+			if (char** nomes = mongoc_client_get_database_names_with_opts(cliente.get(), nullptr, &e)) erro += "; bancos: " + Juntar(nomes);
+		}
+		else erro = "MongoDB: os documentos de " + banco + "." + colecao + " não têm o campo de texto '" + campo + "' (campos encontrados: " + campos + ")";
 		return false;
 	}
 	return true;
@@ -483,11 +558,13 @@ class Busca
 	std::vector<std::pair<Nivel, std::string>> mensagens;
 	std::string progresso, resultado;
 	std::atomic<bool> cancelar{ false }, terminou{ false };
+	std::ofstream arquivoLog;	// ao lado do executável, fácil de achar e de enviar
 
 	void Log(Nivel nivel, const std::string& texto)
 	{
 		std::lock_guard<std::mutex> l(trava);
 		mensagens.emplace_back(nivel, texto);
+		arquivoLog << (nivel == Nivel::Erro ? "ERRO: " : nivel == Nivel::Aviso ? "AVISO: " : "") << texto << std::endl;
 	}
 
 	void Progresso(const std::string& texto)
@@ -501,6 +578,7 @@ class Busca
 		S3 s3(ini, cancelar);
 		auto etags = LerEtags(raiz / "etags.txt");
 		auto lista = ArquivosCitados(def);
+		Log(Nivel::Info, "S3: " + std::to_string(lista.size()) + " arquivo(s) citado(s) no personagens.def, em " + s3.Url(""));
 		int baixados = 0, iguais = 0, falhas = 0;
 		for (size_t i = 0; i < lista.size() && !cancelar; i++)
 		{
@@ -524,6 +602,7 @@ class Busca
 				etags[url] = etag;
 				GravarEtags(raiz / "etags.txt", etags);
 				baixados++;
+				Log(Nivel::Info, "S3: " + nome + ": baixado");
 				break;
 			case S3::Resultado::SemMudanca:
 				iguais++;
@@ -541,10 +620,28 @@ class Busca
 	void Rodar(const std::string& pasta)
 	{
 		auto base = fs::u8path(pasta);
-		std::string texto;
-		if (!LerArquivo(base / NomeIni, texto)) return;
+		arquivoLog.open(base / NomeLog, std::ios::trunc);
 
-		Ini ini(texto);
+		Ini ini;
+		std::string usado, texto;
+		for (auto lugar : LugaresDoIni)
+		{
+			if (!LerArquivo(base / lugar, texto)) continue;
+			Ini lido(texto);
+			bool preenchido = !lido.Ler("mongo.url").empty();
+			// Um ini sem a url só conta se for o de nome certo.
+			if (!preenchido && (lugar != NomeIni || !usado.empty())) continue;
+			ini = lido;
+			usado = lugar;
+			if (preenchido) break;
+		}
+		if (usado.empty())
+		{
+			Log(Nivel::Info, std::string("desligado: não há ") + NomeIni + " em " + pasta);
+			return;
+		}
+		Log(usado == NomeIni ? Nivel::Info : Nivel::Aviso, "usando a configuração de " + pasta + usado);
+
 		auto raiz = base / "personagens-online", arquivos = raiz / "arquivos";
 		auto arquivoDef = arquivos / NomeDef;
 		std::error_code ec;
@@ -552,12 +649,13 @@ class Busca
 		std::string def, erro;
 		if (ini.Ler("mongo.url").empty())
 		{
-			Log(Nivel::Aviso, std::string("falta a url do [mongo] no ") + NomeIni);
+			erro = std::string("falta a url do [mongo] no ") + NomeIni;
+			Log(Nivel::Erro, erro);
 		}
 		else
 		{
 			Progresso("Buscando personagens");
-			if (!BuscarDef(ini, def, erro)) Log(Nivel::Erro, erro);
+			if (!BuscarDef(ini, [this](Nivel n, const std::string& t) { Log(n, t); }, def, erro)) Log(Nivel::Erro, erro);
 			else if (fs::create_directories(arquivos, ec); ec)
 			{
 				Log(Nivel::Erro, "não foi possível criar a pasta " + arquivos.u8string());

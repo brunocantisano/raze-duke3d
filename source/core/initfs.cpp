@@ -345,11 +345,14 @@ void I_SetWindowTitle(const char* caption);
 static FString GetOnlineCharacters()
 {
 #ifdef PERSONAGENS_ONLINE
-	std::string title;
-	auto log = [](PersonagensOnline::Nivel level, const std::string& text)
+	std::string title, problems;
+	bool failed = false;
+	auto log = [&](PersonagensOnline::Nivel level, const std::string& text)
 	{
 		const char* color = level == PersonagensOnline::Nivel::Erro ? TEXTCOLOR_RED : level == PersonagensOnline::Nivel::Aviso ? TEXTCOLOR_YELLOW : "";
 		Printf("%sPersonagens online: %s\n", color, text.c_str());
+		if (level == PersonagensOnline::Nivel::Erro) failed = true;
+		if (level != PersonagensOnline::Nivel::Info) problems += text + "\n\n";
 	};
 	auto progress = [&](const std::string& text)
 	{
@@ -366,6 +369,14 @@ static FString GetOnlineCharacters()
 	};
 	FString dir = PersonagensOnline::Esperar(log, progress).c_str();
 	if (!title.empty()) I_SetWindowTitle(nullptr);
+#ifdef _WIN32
+	// Nobody looks at the console during startup, so failures get a message box.
+	if (failed)
+	{
+		problems += "Detalhes em personagens-online.log, ao lado do raze.exe.";
+		MessageBoxW(nullptr, WideString(problems.c_str()).c_str(), L"Personagens online", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TASKMODAL);
+	}
+#endif
 	return dir;
 #else
 	return "";
