@@ -190,6 +190,16 @@ LISTMENU "EpisodeMenu"
 	}
 }
 
+// raze-duke3d: filled in programmatically from personagens.def
+LISTMENU "PersonagemMenu"
+{
+	Size 320, 200
+	position 160, 48
+	Linespacing 20
+	captionItem "$MNU_SELECTCHARACTER"
+	animatedtransition
+}
+
 LISTMENU "SkillMenu"
 {
 	Size 320, 200

@@ -447,6 +447,21 @@ int Rig::FindClip(const char* name) const
 	return -1;
 }
 
+int Rig::FindNode(const char* name) const
+{
+	size_t len = strlen(name);
+	for (size_t i = 0; i < nodeNames.size(); i++)
+	{
+		const std::string& n = nodeNames[i];
+		if (n.size() != len) continue;
+		bool same = true;
+		for (size_t c = 0; c < len && same; c++)
+			same = tolower((unsigned char)n[c]) == tolower((unsigned char)name[c]);
+		if (same) return (int)i;
+	}
+	return -1;
+}
+
 //===========================================================================
 //
 // Pose
@@ -506,7 +521,7 @@ static void SampleChannel(const Channel& ch, float time, float* out)
 	}
 }
 
-void Rig::Pose(int clipIndex, float time, float* outMatrices) const
+void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<int>* hiddenNodes, std::vector<float>* outGlobals) const
 {
 	size_t n = nodes.size();
 	std::vector<float> t(n * 3), r(n * 4), s(n * 3);
@@ -552,10 +567,42 @@ void Rig::Pose(int clipIndex, float time, float* outMatrices) const
 		}
 	}
 
+	if (outGlobals) *outGlobals = global;
+
+	if (hiddenNodes && !hiddenNodes->empty())
+	{
+		// A hidden node and everything below it shrink to the hidden node's
+		// position: zero rotation/scale, keep the translation.
+		std::vector<int> hiddenBy(n, -1);
+		for (int h : *hiddenNodes) if (h >= 0 && h < (int)n) hiddenBy[h] = h;
+		for (size_t i = 0; i < n; i++)
+		{
+			int top = -1;
+			for (int c = (int)i; c >= 0; c = nodes[c].parent) if (hiddenBy[c] >= 0) top = c;	// topmost hidden ancestor
+			if (top < 0) continue;
+			float* g = &global[i * 16];
+			const float* tg = &global[top * 16];
+			float tx = tg[12], ty = tg[13], tz = tg[14];
+			memset(g, 0, 16 * sizeof(float));
+			g[12] = tx; g[13] = ty; g[14] = tz; g[15] = 1;
+		}
+	}
+
 	for (size_t b = 0; b < bones.size(); b++)
 	{
 		MatMul(&global[bones[b].node * 16], bones[b].inverseBind, outMatrices + b * 16);
 	}
+}
+
+bool Rig::NodePosition(int clip, float time, int node, float out[3]) const
+{
+	if (node < 0 || node >= (int)nodes.size()) return false;
+	std::vector<float> mats(std::max<size_t>(bones.size(), 1) * 16), globals;
+	Pose(clip, time, mats.data(), nullptr, &globals);
+	out[0] = globals[node * 16 + 12];
+	out[1] = globals[node * 16 + 13];
+	out[2] = globals[node * 16 + 14];
+	return true;
 }
 
 //===========================================================================

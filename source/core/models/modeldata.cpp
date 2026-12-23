@@ -8,6 +8,14 @@
 #include "buildtiles.h"
 
 #include "build.h"
+#include "c_cvars.h"
+
+// raze-duke3d: the playable character chosen in the new game menu
+// ("" = the game's own player sprite).
+CUSTOM_CVARD(String, personagem, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_NOINITCALL, "playable character from personagens.def (empty = the original player)")
+{
+	modelManager.SelectCharacter(self);
+}
 
 
 int ModelManager::LoadModel(const char* fn)
@@ -59,7 +67,7 @@ int ModelManager::DefineFrame(int modelid, const char* framename, int tilenum, i
     mframe.skinnum = skinnum;
     mframe.smoothduration = smoothduration;
     auto key = FrameMapKey(tilenum, pal);
-    frameMap.Insert(key, mframe);
+    (collectFrames ? *collectFrames : frameMap).Insert(key, mframe);
     return key;
 }
 
@@ -159,6 +167,51 @@ int ModelManager::DefineHud(int modelid, int tilex, FVector3 add, int angadd, in
     return 0;
 }
 
+//==========================================================================
+//
+// raze-duke3d: playable characters
+//
+//==========================================================================
+
+int ModelManager::FindCharacter(const char* name) const
+{
+    if (!name || !*name) return -1;
+    for (unsigned i = 0; i < characters.Size(); i++)
+    {
+        if (!characters[i].name.CompareNoCase(name)) return (int)i;
+    }
+    return -1;
+}
+
+PlayableCharacter* ModelManager::AddCharacter(const char* name)
+{
+    int i = FindCharacter(name);
+    if (i >= 0) return &characters[i];
+    characters.Reserve(1);
+    characters.Last() = {};
+    characters.Last().name = name;
+    if (activeCharacter < 0 && wantedCharacter.IsNotEmpty() && !wantedCharacter.CompareNoCase(name))
+        activeCharacter = characters.Size() - 1;
+    return &characters.Last();
+}
+
+void ModelManager::SelectCharacter(const char* name)
+{
+    wantedCharacter = name;
+    activeCharacter = FindCharacter(name);
+}
+
+int ModelManager::FirstPersonFrame(FName weapon, bool firing, bool anyWeapon)
+{
+    auto ch = ActiveCharacter();
+    if (!ch || (unsigned)ch->firstPerson.modelid >= modelDescs.Size()) return -1;
+    auto w = ch->firstPerson.weapons.CheckKey(weapon);
+    if (!w && anyWeapon) w = ch->firstPerson.weapons.CheckKey(FName("*"));
+    if (!w) return -1;
+    if (firing && w->fireFrame >= 0) return w->fireFrame;
+    return w->idleFrame >= 0 ? w->idleFrame : 0;
+}
+
 int ModelManager::UndefineTile(int tile)
 {
     if ((unsigned)tile >= (unsigned)MAXTILES) return -1;
@@ -167,6 +220,7 @@ int ModelManager::UndefineTile(int tile)
     for (int i = 0; i < MAXPALOOKUPS; i++)
     {
         frameMap.Remove(FrameMapKey(tile, i));
+        for (auto& ch : characters) ch.frames.Remove(FrameMapKey(tile, i));
     }
     return 0;
 }

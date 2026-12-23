@@ -192,7 +192,44 @@ int FGLTFModel::FindFrame(const char* name, bool nodefault)
 //
 //===========================================================================
 
-void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones) const
+static std::string LowerCase(std::string s) { for (auto& c : s) c = (char)tolower((unsigned char)c); return s; }
+static bool Has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
+
+FString FGLTFModel::GuessRightHandBone() const
+{
+	for (auto& n : rig.nodeNames)
+	{
+		auto l = LowerCase(n);
+		bool right = Has(l, "right") || Has(l, "_r") || Has(l, ".r") || Has(l, "direit");
+		bool hand = Has(l, "hand") || Has(l, "mao") || Has(l, "wrist") || Has(l, "pulso");
+		bool finger = Has(l, "thumb") || Has(l, "index") || Has(l, "middle") || Has(l, "ring") || Has(l, "pinky") || Has(l, "finger");
+		if (right && hand && !finger) return n.c_str();
+	}
+	return "";
+}
+
+FString FGLTFModel::GuessHeadBone() const
+{
+	for (auto& n : rig.nodeNames)
+	{
+		auto l = LowerCase(n);
+		if ((Has(l, "head") || Has(l, "cabec")) && !Has(l, "top") && !Has(l, "end")) return n.c_str();
+	}
+	return "";
+}
+
+bool FGLTFModel::BonePosition(int frame, double animTime, int bone, FVector3& pos) const
+{
+	int clip = frame > 0 ? (frame - 1) / 2 : -1;
+	if (clip >= (int)rig.clips.size()) clip = -1;
+	float t = clip >= 0 && rig.clips[clip].duration > 0 ? (float)fmod(max(animTime, 0.), (double)rig.clips[clip].duration) : 0.f;
+	float p[3];
+	if (!rig.NodePosition(clip, t, bone, p)) return false;
+	pos = FVector3(p[0], p[1], p[2]);
+	return true;
+}
+
+void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bones, const std::vector<int>* hiddenNodes) const
 {
 	int clip = -1;
 	float t = 0;
@@ -212,7 +249,7 @@ void FGLTFModel::CalculatePose(int frame, double animTime, TArray<VSMatrix>& bon
 
 	int n = rig.NumBones();
 	TArray<float> mats(n * 16, true);
-	rig.Pose(clip, t, mats.Data());
+	rig.Pose(clip, t, mats.Data(), hiddenNodes);
 	bones.Resize(n);
 	for (int i = 0; i < n; i++) bones[i].loadMatrix(&mats[i * 16]);
 }
