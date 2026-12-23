@@ -1441,6 +1441,17 @@ static bool parseModelFrameBlock(FScanner& sc, FixedBitArray<1024>& usedframes)
 		pos.Message(MSG_WARNING, "smoothduration out of range");
 		smoothduration = 1.0;
 	}
+	// raze-duke3d: a wrong animation name must not make the whole character
+	// disappear, so a GLB falls back to its first animation.
+	auto& desc = modelManager.modelDescs[mdglobal.lastmodelid];
+	auto glb = dynamic_cast<FGLTFModel*>(Models[desc.modelID]);
+	if (glb && glb->FindFrame(framename.GetChars(), true) == FErr_NotFound)
+	{
+		FString first = glb->Clips().empty() ? "rest" : glb->Clips()[0].name.c_str();
+		pos.Message(MSG_WARNING, "%s: Invalid frame name, using '%s'", framename.GetChars(), first.GetChars());
+		ModelProblems.Push(FStringf("linha %d: o modelo não tem a animação '%s'; usando '%s'", pos.ScriptLine, framename.GetChars(), first.GetChars()));
+		framename = first;
+	}
 	for (int i = starttile; i <= endtile && ok; i++)
 	{
 		int res = modelManager.DefineFrame(mdglobal.lastmodelid, framename.GetChars(), i, max(0, mdglobal.modelskin), smoothduration, pal);
@@ -1606,9 +1617,10 @@ static bool parseModelHudBlock(FScanner& sc)
 //===========================================================================
 //
 // raze-duke3d: first person settings guessed from the body model of a
-// character that has no primeirapessoa block: right hand on screen, head
-// hidden, idle animation of the standing player, a "shoot"/"fire" animation
-// when firing.
+// character that has no primeirapessoa block: only the right arm on screen (the
+// body would cover the view) and a "shoot"/"fire" animation when firing, whose
+// first moment is also the idle pose. Without such an animation the arm of the
+// standing player is used, turned to point forward.
 //
 //===========================================================================
 
@@ -1619,7 +1631,7 @@ static void SetupAutomaticFirstPerson(PlayableCharacter& ch, int modelid, TMap<u
 	auto glb = dynamic_cast<FGLTFModel*>(Models[desc.modelID]);
 	if (!glb) return;
 
-	FString hand = glb->GuessRightHandBone(), head = glb->GuessHeadBone();
+	FString hand = glb->GuessRightHandBone();
 	if (hand.IsEmpty()) return;
 
 	FirstPersonModel fp;
@@ -1627,7 +1639,9 @@ static void SetupAutomaticFirstPerson(PlayableCharacter& ch, int modelid, TMap<u
 	fp.automatic = true;
 	fp.handBone = hand;
 	fp.handAuto = false;
-	if (head.IsNotEmpty()) fp.hiddenBones.Push(head);
+	fp.position = { 15, 5, -5 };	// nothing but the arm: it can come up closer to the crosshair
+	fp.hasPosition = true;
+	fp.onlyBone = glb->GuessArmBone(hand.GetChars());
 
 	FirstPersonWeapon w;
 	if (auto stand = desc.actionFrames.CheckKey(FName("PSTAND"))) w.idleFrame = *stand;
@@ -1645,8 +1659,17 @@ static void SetupAutomaticFirstPerson(PlayableCharacter& ch, int modelid, TMap<u
 		if (l.IndexOf("shoot") >= 0 || l.IndexOf("fire") >= 0 || l.IndexOf("atir") >= 0 || l.IndexOf("tiro") >= 0)
 		{
 			w.fireFrame = 2 + int(i) * 2;	// played once (see FGLTFModel::FindFrame)
+			w.idleFrame = 1 + int(i) * 2;
+			fp.idleStill = true;
 			break;
 		}
+	}
+	FVector3 from, to;
+	if (w.fireFrame < 0 && glb->BonePosition(w.idleFrame, 0, glb->FindBone(fp.onlyBone.GetChars()), from)
+		&& glb->BonePosition(w.idleFrame, 0, glb->FindBone(hand.GetChars()), to))
+	{
+		// +Z is the model's front; the arm ends up slightly above the horizontal
+		fp.pitch = float(atan2(to.Y - from.Y, to.Z - from.Z) * 180. / M_PI) - 15.f;
 	}
 	fp.weapons.Insert(FName("*"), w);
 	ch.firstPerson = std::move(fp);
@@ -1744,6 +1767,7 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 	if (mdglobal.lastmodelid < 0)
 	{
 		pos.Message(MSG_WARNING, "Unable to load model file '%s'", modelfn.GetChars());
+		ModelProblems.Push(FStringf("linha %d: não foi possível carregar o modelo '%s'", pos.ScriptLine, modelfn.GetChars()));
 		sc.RestorePos(blockend);
 		sc.CheckString("}");
 		return;
@@ -1806,6 +1830,7 @@ static void parseModel(FScanner& sc, FScriptPosition& pos)
 		if (mdglobal.lastmodelid >= 0)
 		{
 			pos.Message(MSG_ERROR, "Removing model %d due to errors.", mdglobal.lastmodelid);
+			ModelProblems.Push(FStringf("linha %d: o modelo '%s' foi descartado porque o bloco dele tem erros", pos.ScriptLine, modelfn.GetChars()));
 			modelManager.UndefineModel(mdglobal.lastmodelid);
 		}
 	}

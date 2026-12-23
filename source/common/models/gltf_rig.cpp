@@ -133,6 +133,210 @@ static int NodeIndex(const cgltf_data* data, const cgltf_node* node)
 	return node ? int(node - data->nodes) : -1;
 }
 
+// Turns the joints of a file's skins into the list of bones the shader gets.
+// Vertices store bone numbers in a byte, so there can be 256 at most. Exporters
+// often write the same skeleton once per mesh, and full skeletons have many
+// joints that move nothing, so the plain sum of all joints is much larger than
+// what is needed. When the copies are separate nodes, the animations only move
+// one of them (three.js does this to Mixamo characters made of several meshes),
+// so the others have to follow it for the meshes to stay together. If the bones still do not fit, those that move the least are
+// merged into their parents.
+class SkinJoints
+{
+	struct Joint
+	{
+		const cgltf_skin* skin;
+		int index;				// in skin->joints
+		float weight = 0;		// how much it moves
+		int bone = -1;
+	};
+	const cgltf_data* data;
+	const cgltf_skin* mainSkin = nullptr;	// the one the animations move
+	std::vector<Joint> used;
+	std::map<std::pair<const cgltf_skin*, int>, int> lookup;	// file's joint -> used
+
+	static int Clamp(const cgltf_skin* skin, cgltf_uint j) { return j < skin->joints_count ? (int)j : 0; }
+
+	void Use(const cgltf_skin* skin, int index, float weight)
+	{
+		auto it = lookup.find({ skin, index });
+		if (it == lookup.end())
+		{
+			it = lookup.insert({ { skin, index }, (int)used.size() }).first;
+			used.push_back({ skin, index });
+		}
+		used[it->second].weight += weight;
+	}
+
+	static bool SameMatrix(const float* a, const float* b)
+	{
+		for (int k = 0; k < 16; k++) if (fabsf(a[k] - b[k]) > 1e-4f * std::max(1.f, fabsf(b[k]))) return false;
+		return true;
+	}
+
+	// The node that moves this joint: its counterpart in the animated skeleton
+	// if this is a copy of it, i.e. same name and same bind matrix.
+	int MovingNode(const cgltf_skin* skin, int index, const float* inverseBind) const
+	{
+		const cgltf_node* node = skin->joints[index];
+		if (mainSkin && skin != mainSkin)
+		{
+			for (size_t i = 0; i < mainSkin->joints_count; i++)
+			{
+				const cgltf_node* other = mainSkin->joints[i];
+				if (other == node) break;
+				if (!SameName(other, node)) continue;
+				float ib[16];
+				InverseBind(mainSkin, (int)i, ib);
+				if (SameMatrix(ib, inverseBind)) return NodeIndex(data, other);
+			}
+		}
+		return NodeIndex(data, node);
+	}
+
+	static void InverseBind(const cgltf_skin* skin, int index, float* out)
+	{
+		MatIdentity(out);
+		if (skin->inverse_bind_matrices) cgltf_accessor_read_float(skin->inverse_bind_matrices, index, out, 16);
+	}
+
+	static bool SameName(const cgltf_node* a, const cgltf_node* b)
+	{
+		return a->name && b->name && *a->name && strcmp(a->name, b->name) == 0;
+	}
+
+	// The closest ancestor that belongs to the same skin, -1 if there is none.
+	// The copies of a skeleton can be nested in each other, so an ancestor also
+	// counts if it is a copy of one of this skin's joints.
+	static int ParentJoint(const cgltf_skin* skin, int index)
+	{
+		const cgltf_node* self = skin->joints[index];
+		for (const cgltf_node* n = self->parent; n; n = n->parent)
+		{
+			if (SameName(n, self)) continue;
+			for (size_t i = 0; i < skin->joints_count; i++) if (skin->joints[i] == n || SameName(skin->joints[i], n)) return (int)i;
+		}
+		return -1;
+	}
+
+public:
+	explicit SkinJoints(const cgltf_data* d) : data(d)
+	{
+		std::vector<bool> animated(data->nodes_count);
+		for (size_t a = 0; a < data->animations_count; a++)
+		{
+			auto& anim = data->animations[a];
+			for (size_t c = 0; c < anim.channels_count; c++)
+				if (anim.channels[c].target_node) animated[NodeIndex(data, anim.channels[c].target_node)] = true;
+		}
+		size_t most = 0;
+		for (size_t s = 0; s < data->skins_count; s++)
+		{
+			auto& skin = data->skins[s];
+			size_t count = 0;
+			for (size_t i = 0; i < skin.joints_count; i++) if (animated[NodeIndex(data, skin.joints[i])]) count++;
+			if (count > most)
+			{
+				most = count;
+				mainSkin = &skin;
+			}
+		}
+	}
+
+	std::vector<int> MainSkeleton() const
+	{
+		std::vector<int> nodes;
+		if (mainSkin) for (size_t i = 0; i < mainSkin->joints_count; i++) nodes.push_back(NodeIndex(data, mainSkin->joints[i]));
+		return nodes;
+	}
+
+	void AddMesh(const cgltf_mesh* mesh, const cgltf_skin* skin)
+	{
+		for (size_t p = 0; p < mesh->primitives_count; p++)
+		{
+			const cgltf_primitive& prim = mesh->primitives[p];
+			const cgltf_accessor* ajnt = cgltf_find_accessor(&prim, cgltf_attribute_type_joints, 0);
+			const cgltf_accessor* awgt = cgltf_find_accessor(&prim, cgltf_attribute_type_weights, 0);
+			if (!ajnt || !awgt)
+			{
+				Use(skin, 0, 1);
+				continue;
+			}
+			for (size_t v = 0; v < ajnt->count; v++)
+			{
+				cgltf_uint j[4] = {};
+				float w[4] = {};
+				cgltf_accessor_read_uint(ajnt, v, j, 4);
+				cgltf_accessor_read_float(awgt, v, w, 4);
+				if (w[0] + w[1] + w[2] + w[3] <= 0) w[0] = 1;
+				for (int k = 0; k < 4; k++) if (w[k] > 0) Use(skin, Clamp(skin, j[k]), w[k]);
+			}
+		}
+	}
+
+	bool MakeBones(std::vector<Rig::Bone>& bones, size_t limit)
+	{
+		// Same node and same bind matrix: the same bone, written once per skin.
+		size_t first = bones.size();
+		std::vector<float> weights;
+		for (auto& u : used)
+		{
+			Rig::Bone b;
+			InverseBind(u.skin, u.index, b.inverseBind);
+			b.node = MovingNode(u.skin, u.index, b.inverseBind);
+			for (size_t i = first; i < bones.size() && u.bone < 0; i++)
+			{
+				if (bones[i].node == b.node && SameMatrix(bones[i].inverseBind, b.inverseBind)) u.bone = (int)i;
+			}
+			if (u.bone < 0)
+			{
+				u.bone = (int)bones.size();
+				bones.push_back(b);
+			}
+			weights.resize(bones.size());
+			weights[u.bone] += u.weight;
+		}
+		if (bones.size() <= limit) return true;
+
+		// Too many: move the joints of the least important bone to their parents
+		// and count again.
+		int least = -1;
+		for (size_t i = first; i < bones.size(); i++)
+		{
+			if (least >= 0 && weights[i] >= weights[least]) continue;
+			bool movable = true;
+			for (auto& u : used) if (u.bone == (int)i && ParentJoint(u.skin, u.index) < 0) movable = false;
+			if (movable) least = (int)i;
+		}
+		if (least < 0) return false;
+
+		std::map<std::pair<const cgltf_skin*, int>, int> redirect;
+		for (auto& u : used) if (u.bone == least) redirect[{ u.skin, u.index }] = ParentJoint(u.skin, u.index);
+		auto oldUsed = std::move(used);
+		auto oldLookup = std::move(lookup);
+		used.clear();
+		lookup.clear();
+		auto target = [&](const Joint& u)
+		{
+			auto it = redirect.find({ u.skin, u.index });
+			return it == redirect.end() ? u.index : it->second;
+		};
+		for (auto& u : oldUsed) Use(u.skin, target(u), u.weight);
+		for (auto& l : oldLookup)
+		{
+			auto& u = oldUsed[l.second];
+			lookup[l.first] = lookup.at({ u.skin, target(u) });
+		}
+		bones.resize(first);
+		return MakeBones(bones, limit);
+	}
+
+	int Bone(const cgltf_skin* skin, cgltf_uint j) const
+	{
+		return used[lookup.at({ skin, Clamp(skin, j) })].bone;
+	}
+};
+
 bool Rig::Load(const void* buffer, size_t length, std::string& error)
 {
 	cgltf_options options = {};
@@ -145,6 +349,17 @@ bool Rig::Load(const void* buffer, size_t length, std::string& error)
 		return false;
 	}
 	cgltf_data* data = holder.data;
+
+	// Compressed geometry would load as empty data and draw nothing.
+	for (size_t i = 0; i < data->extensions_required_count; i++)
+	{
+		std::string ext = data->extensions_required[i];
+		if (ext == "KHR_draco_mesh_compression" || ext == "EXT_meshopt_compression" || ext == "KHR_meshopt_compression")
+		{
+			error = "compressed geometry (" + ext + ") is not supported, export the model without compression";
+			return false;
+		}
+	}
 
 	res = cgltf_load_buffers(&options, data, nullptr);
 	if (res != cgltf_result_success)
@@ -240,26 +455,14 @@ bool Rig::Load(const void* buffer, size_t length, std::string& error)
 		return false;
 	}
 
-	// Bones: all joints of every skin in use, plus one per unskinned mesh node
-	std::map<const cgltf_skin*, int> skinOffset;
+	// Bones: the joints that move at least one vertex, plus one per unskinned
+	// mesh node.
+	SkinJoints joints(data);
 	std::map<int, int> rigidBone;
 	for (int ni : meshNodes)
 	{
 		const cgltf_node& n = data->nodes[ni];
-		if (n.skin)
-		{
-			if (skinOffset.count(n.skin)) continue;
-			skinOffset[n.skin] = (int)bones.size();
-			for (size_t j = 0; j < n.skin->joints_count; j++)
-			{
-				Bone b;
-				b.node = NodeIndex(data, n.skin->joints[j]);
-				MatIdentity(b.inverseBind);
-				if (n.skin->inverse_bind_matrices)
-					cgltf_accessor_read_float(n.skin->inverse_bind_matrices, j, b.inverseBind, 16);
-				bones.push_back(b);
-			}
-		}
+		if (n.skin) joints.AddMesh(n.mesh, n.skin);
 		else
 		{
 			Bone b;
@@ -269,11 +472,13 @@ bool Rig::Load(const void* buffer, size_t length, std::string& error)
 			bones.push_back(b);
 		}
 	}
-	if (bones.size() > 256)
+	if (!joints.MakeBones(bones, 256))
 	{
 		error = "the model has more than 256 bones";
 		return false;
 	}
+
+	skeleton = joints.MainSkeleton();
 
 	// Geometry
 	for (int ni : meshNodes)
@@ -281,7 +486,6 @@ bool Rig::Load(const void* buffer, size_t length, std::string& error)
 		const cgltf_node& n = data->nodes[ni];
 		const cgltf_mesh* mesh = n.mesh;
 		bool skinned = n.skin != nullptr;
-		int boneBase = skinned ? skinOffset[n.skin] : rigidBone[ni];
 
 		for (size_t p = 0; p < mesh->primitives_count; p++)
 		{
@@ -327,8 +531,8 @@ bool Rig::Load(const void* buffer, size_t length, std::string& error)
 					int sum = 0, biggest = 0;
 					for (int k = 0; k < 4; k++)
 					{
-						unsigned bone = boneBase + (j[k] < n.skin->joints_count ? j[k] : 0);
-						vert.joint[k] = (uint8_t)bone;
+						// joints without influence may have no bone
+						vert.joint[k] = w[k] > 0 ? (uint8_t)joints.Bone(n.skin, j[k]) : 0;
 						vert.weight[k] = (uint8_t)std::clamp((int)lrintf(w[k] / total * 255.f), 0, 255);
 						sum += vert.weight[k];
 						if (vert.weight[k] > vert.weight[biggest]) biggest = k;
@@ -339,7 +543,7 @@ bool Rig::Load(const void* buffer, size_t length, std::string& error)
 				else
 				{
 					// rigid: follow the mesh node (or, for a skinned mesh missing weights, its first joint)
-					vert.joint[0] = (uint8_t)boneBase;
+					vert.joint[0] = (uint8_t)(skinned ? joints.Bone(n.skin, 0) : rigidBone[ni]);
 					vert.weight[0] = 255;
 				}
 			}
@@ -450,15 +654,15 @@ int Rig::FindClip(const char* name) const
 int Rig::FindNode(const char* name) const
 {
 	size_t len = strlen(name);
-	for (size_t i = 0; i < nodeNames.size(); i++)
+	auto matches = [&](const std::string& n)
 	{
-		const std::string& n = nodeNames[i];
-		if (n.size() != len) continue;
-		bool same = true;
-		for (size_t c = 0; c < len && same; c++)
-			same = tolower((unsigned char)n[c]) == tolower((unsigned char)name[c]);
-		if (same) return (int)i;
-	}
+		if (n.size() != len) return false;
+		for (size_t c = 0; c < len; c++) if (tolower((unsigned char)n[c]) != tolower((unsigned char)name[c])) return false;
+		return true;
+	};
+	// Copies of the skeleton have the same names: the animated one goes first.
+	for (int i : skeleton) if (matches(nodeNames[i])) return i;
+	for (size_t i = 0; i < nodeNames.size(); i++) if (matches(nodeNames[i])) return (int)i;
 	return -1;
 }
 
@@ -521,7 +725,7 @@ static void SampleChannel(const Channel& ch, float time, float* out)
 	}
 }
 
-void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<int>* hiddenNodes, std::vector<float>* outGlobals) const
+void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<int>* hiddenNodes, std::vector<float>* outGlobals, int onlyNode) const
 {
 	size_t n = nodes.size();
 	std::vector<float> t(n * 3), r(n * 4), s(n * 3);
@@ -583,6 +787,20 @@ void Rig::Pose(int clipIndex, float time, float* outMatrices, const std::vector<
 			float* g = &global[i * 16];
 			const float* tg = &global[top * 16];
 			float tx = tg[12], ty = tg[13], tz = tg[14];
+			memset(g, 0, 16 * sizeof(float));
+			g[12] = tx; g[13] = ty; g[14] = tz; g[15] = 1;
+		}
+	}
+
+	if (onlyNode >= 0 && onlyNode < (int)n)
+	{
+		const float tx = global[onlyNode * 16 + 12], ty = global[onlyNode * 16 + 13], tz = global[onlyNode * 16 + 14];
+		for (size_t i = 0; i < n; i++)
+		{
+			int c = (int)i;
+			while (c >= 0 && c != onlyNode) c = nodes[c].parent;
+			if (c >= 0) continue;
+			float* g = &global[i * 16];
 			memset(g, 0, 16 * sizeof(float));
 			g[12] = tx; g[13] = ty; g[14] = tz; g[15] = 1;
 		}

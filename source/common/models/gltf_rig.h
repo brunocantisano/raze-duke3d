@@ -89,13 +89,16 @@ public:
 	// clip < 0 gives the rest pose. Time is clamped to the clip's range.
 	// hiddenNodes (optional): nodes collapsed to a point together with
 	// everything below them, e.g. the head when the model is seen from inside.
-	void Pose(int clip, float time, float* outMatrices, const std::vector<int>* hiddenNodes = nullptr, std::vector<float>* outGlobals = nullptr) const;
+	// onlyNode (optional): the opposite, everything that is not this node or
+	// below it collapses to its position, e.g. to show nothing but an arm.
+	void Pose(int clip, float time, float* outMatrices, const std::vector<int>* hiddenNodes = nullptr, std::vector<float>* outGlobals = nullptr, int onlyNode = -1) const;
 
 	// Position of a node in scene space for clip at time (clip < 0: rest pose).
 	bool NodePosition(int clip, float time, int node, float out[3]) const;
 
 	// Finds a node (bone) by name (case insensitive). Returns -1 if not found.
 	int FindNode(const char* name) const;
+	int ParentNode(int node) const { return node >= 0 && node < (int)nodes.size() ? nodes[node].parent : -1; }
 
 	// Number of distinct joint names: for diagnostics.
 	std::vector<std::string> nodeNames;
@@ -118,6 +121,8 @@ private:
 
 	std::vector<Node> nodes;
 	std::vector<Bone> bones;
+	std::vector<int> skeleton;	// joint nodes of the skin the animations move
+	friend class SkinJoints;
 
 	void ComputeBounds();
 };

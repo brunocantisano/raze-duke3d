@@ -48,6 +48,13 @@
 #include "palutil.h"
 #include "startupinfo.h"
 #include "files.h"
+#ifdef PERSONAGENS_ONLINE
+#include "personagens_online.h"
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+#endif
 
 using namespace FileSys;
 
@@ -326,6 +333,58 @@ static int FileSystemPrintf(FSMessageLevel level, const char* fmt, ...)
 	return (int)text.Len();
 }
 
+//==========================================================================
+//
+// raze-duke3d: folder with the characters fetched from MongoDB and S3 (see
+// libraries/personagens-online). Empty if there are none.
+//
+//==========================================================================
+
+void I_SetWindowTitle(const char* caption);
+
+// Nobody looks at the console during startup, so failures get a message box.
+void I_ShowCharacterProblems(const char* text)
+{
+#if defined _WIN32 && defined PERSONAGENS_ONLINE
+	FStringf message("%s\nDetalhes em personagens-online.log, ao lado do raze.exe.", text);
+	MessageBoxW(nullptr, message.WideString().c_str(), L"Personagens", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TASKMODAL);
+#endif
+}
+
+static FString GetOnlineCharacters()
+{
+#ifdef PERSONAGENS_ONLINE
+	std::string title, problems;
+	bool failed = false;
+	auto log = [&](PersonagensOnline::Nivel level, const std::string& text)
+	{
+		const char* color = level == PersonagensOnline::Nivel::Erro ? TEXTCOLOR_RED : level == PersonagensOnline::Nivel::Aviso ? TEXTCOLOR_YELLOW : "";
+		Printf("%sPersonagens online: %s\n", color, text.c_str());
+		if (level == PersonagensOnline::Nivel::Erro) failed = true;
+		if (level != PersonagensOnline::Nivel::Info) problems += text + "\n\n";
+	};
+	auto progress = [&](const std::string& text)
+	{
+#ifdef _WIN32
+		// Checking the queue is enough for Windows not to flag the window as hung.
+		MSG msg;
+		PeekMessage(&msg, nullptr, 0, 0, PM_NOREMOVE);
+#endif
+		if (text != title)
+		{
+			title = text;
+			I_SetWindowTitle(title.c_str());
+		}
+	};
+	FString dir = PersonagensOnline::Esperar(log, progress).c_str();
+	if (!title.empty()) I_SetWindowTitle(nullptr);
+	if (failed) I_ShowCharacterProblems(problems.c_str());
+	return dir;
+#else
+	return "";
+#endif
+}
+
 void InitFileSystem(TArray<GrpEntry>& groups)
 {
 	TArray<int> dependencies;
@@ -394,10 +453,12 @@ void InitFileSystem(TArray<GrpEntry>& groups)
 
 	// raze-duke3d: the 'personagens' folder next to the executable holds the
 	// player's own GLB models and the personagens.def files that attach them
-	// to the game's tiles. It is loaded for every game.
+	// to the game's tiles. It is loaded for every game. If the characters come
+	// from the site, their folder takes its place.
 	if (!Args->CheckParm("-nopersonagens"))
 	{
-		FString modeldir = progdir + "personagens";
+		FString modeldir = GetOnlineCharacters();
+		if (modeldir.IsEmpty()) modeldir = progdir + "personagens";
 		bool isdir = false;
 		if (DirEntryExists(modeldir.GetChars(), &isdir) && isdir)
 		{

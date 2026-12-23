@@ -87,6 +87,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gameinput.h"
 
 #include "buildtiles.h"
+#ifdef PERSONAGENS_ONLINE
+#include "personagens_online.h"
+#endif
 
 void LoadHexFont(const char* filename);
 void InitWidgetResources(const char* basewad);
@@ -1044,6 +1047,11 @@ int RunGame()
 	{
 		execLogfile(logfile.GetChars());
 	}
+#ifdef PERSONAGENS_ONLINE
+	// raze-duke3d: start fetching the characters right away, while the player
+	// picks a game. InitFileSystem waits for the result.
+	if (!Args->CheckParm("-nopersonagens")) PersonagensOnline::Iniciar(progdir.GetChars());
+#endif
 	I_DetectOS();
 	userConfig.ProcessOptions();
 	GetGames();

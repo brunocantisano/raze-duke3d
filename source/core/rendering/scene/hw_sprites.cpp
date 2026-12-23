@@ -769,7 +769,9 @@ void PrepareHudModel(HWDrawInfo* di)
 		}
 	}
 	TArray<VSMatrix> bones;
-	glb->CalculatePose(req.frameCode, now - hudModelStart, bones, &hidden);
+	bool still = fp.idleStill && req.frameCode == req.idleFrameCode;
+	int only = fp.onlyBone.IsNotEmpty() ? glb->FindBone(fp.onlyBone.GetChars()) : -1;
+	glb->CalculatePose(req.frameCode, still ? 0. : now - hudModelStart, bones, &hidden, only);
 
 	auto& h = hudModelSprite;
 	h.boneStart = screen->mBones->UploadBones(bones);

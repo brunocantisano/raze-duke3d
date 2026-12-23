@@ -6,3 +6,7 @@ build-vs2019/
 *.AppImage
 .DS_Store
 raze-crash.log
+
+# Chaves da AWS e do MongoDB
+personagens-online.ini
+personagens-online.log
