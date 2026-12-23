@@ -247,11 +247,15 @@ bool BuscarDef(const Ini& ini, std::string& def, std::string& erro)
 	Dono<mongoc_cursor_t, mongoc_cursor_destroy> cursor(mongoc_collection_find_with_opts(col.get(), filtro.get(), opcoes.get(), nullptr));
 
 	int documentos = 0, comConteudo = 0;
+	std::string campos;	// do primeiro documento, para explicar um nome de campo errado
 	const bson_t* doc;
 	while (mongoc_cursor_next(cursor.get(), &doc))
 	{
-		documentos++;
 		bson_iter_t raiz, valor;
+		if (documentos++ == 0 && bson_iter_init(&raiz, doc))
+		{
+			while (bson_iter_next(&raiz)) campos += (campos.empty() ? "" : ", ") + std::string(bson_iter_key(&raiz));
+		}
 		if (!bson_iter_init(&raiz, doc) || !bson_iter_find_descendant(&raiz, campo.c_str(), &valor) || !BSON_ITER_HOLDS_UTF8(&valor)) continue;
 		uint32_t tamanho = 0;
 		const char* texto = bson_iter_utf8(&valor, &tamanho);
@@ -262,13 +266,14 @@ bool BuscarDef(const Ini& ini, std::string& def, std::string& erro)
 	if (mongoc_cursor_error(cursor.get(), &e))
 	{
 		erro = "MongoDB: " + std::string(e.message);
+		if (e.domain == MONGOC_ERROR_SERVER_SELECTION) erro += " (no Atlas, confira se o seu IP está liberado em Network Access)";
 		return false;
 	}
 	if (comConteudo == 0)
 	{
 		erro = documentos == 0
 			? "MongoDB: nenhum documento em " + banco + "." + colecao + " com o filtro " + filtroTexto
-			: "MongoDB: os documentos de " + banco + "." + colecao + " não têm o campo de texto '" + campo + "'";
+			: "MongoDB: os documentos de " + banco + "." + colecao + " não têm o campo de texto '" + campo + "' (campos encontrados: " + campos + ")";
 		return false;
 	}
 	return true;
