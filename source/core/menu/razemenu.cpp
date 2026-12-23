@@ -504,6 +504,22 @@ static void BuildEpisodeMenu()
 
 	BuildCharacterMenu();
 
+	// raze-duke3d: if the game's CON files defined no skill names (a loose or modded
+	// GAME.CON/USER.CON without 'defineskillname'), the skill menu used to come up empty
+	// and the game could not be started. Fall back to the standard Duke names.
+	if (isDukeEngine())
+	{
+		int defined = 0;
+		for (int i = 0; i < MAXSKILLS; i++) if (gSkillNames[i].IsNotEmpty()) defined++;
+		if (defined == 0 || gSkillNames[0].IsEmpty())
+		{
+			Printf(TEXTCOLOR_ORANGE "Menu: os arquivos CON definiram %d nomes de dificuldade; usando os nomes padrao.\n", defined);
+			static const char* const defaults[] = { "$PIECE OF CAKE", "$LET'S ROCK", "$COME GET SOME", "$DAMN I'M GOOD" };
+			for (int i = 0; i < 4; i++) if (gSkillNames[i].IsEmpty()) gSkillNames[i] = defaults[i];
+		}
+		else DPrintf(DMSG_NOTIFY, "Menu: %d nomes de dificuldade definidos pelos CON\n", defined);
+	}
+
 	// Build skill menu
 	int addedSkills = 0;
 	desc = MenuDescriptors.CheckKey(NAME_Skillmenu);
