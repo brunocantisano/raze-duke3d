@@ -425,7 +425,8 @@ public:
 			while (endpoint.back() == '/') endpoint.pop_back();
 			base = endpoint + "/" + bucket + "/";
 		}
-		auto prefixo = ini.Ler("s3.prefixo");
+		// A pasta em que o site grava. "/" no ini significa a raiz do bucket.
+		auto prefixo = ini.Ler("s3.prefixo", "personagens/");
 		while (!prefixo.empty() && prefixo[0] == '/') prefixo.erase(0, 1);
 		if (!prefixo.empty() && prefixo.back() != '/') prefixo += '/';
 		base += Codificar(prefixo);

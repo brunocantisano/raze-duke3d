@@ -71,7 +71,9 @@ def gravar(porta, **opcoes):
 
 
 raiz = BASE / "s3"
-(raiz / "custom-duke/exemplo").mkdir(parents=True)
+(raiz / "custom-duke/personagens/exemplo").mkdir(parents=True)
+(raiz / "custom-duke/personagens/exemplo/boneco.glb").write_bytes(GLB)
+(raiz / "custom-duke/exemplo").mkdir()
 (raiz / "custom-duke/exemplo/boneco.glb").write_bytes(GLB)
 servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 9000), functools.partial(S3Local, directory=str(raiz)))
 threading.Thread(target=servidor.serve_forever, daemon=True).start()
@@ -87,6 +89,7 @@ try:
     caso("sem-url", ini(url=""), "SEM PERSONAGENS", "ERRO: falta a url")
     caso("normal", ini(s3=LOCAL), "OK", "exemplo/boneco.glb: baixado", "0 com falha")
     caso("exemplo-antigo", ini("banco = customduke\ncolecao = personagens\ncampo = conteudo", LOCAL), "OK", "test.personagensDef")
+    caso("raiz-do-bucket", ini(s3=LOCAL + "\nprefixo = /"), "OK", "custom-duke/\n", "0 com falha")
     caso("ini-txt", ini(s3=LOCAL), "OK", "AVISO: usando a configuração", arquivo="personagens-online.ini.txt")
     caso("exemplo-preenchido", ini(s3=LOCAL), "OK", arquivo="personagens-online.exemplo.ini")
     caso("utf16", ini(s3=LOCAL), "OK", "0 com falha", codificacao="utf-16")
@@ -98,7 +101,7 @@ try:
     caso("tls", ini(s3=LOCAL, url="mongodb://127.0.0.1:27019/?tls=true&tlsAllowInvalidCertificates=true"), "OK", "0 com falha")
     caso("senha-com-arroba", ini(url="mongodb://a:segredo@parte@127.0.0.1/"), "SEM PERSONAGENS", "%40", proibido=["parte"])
     # A AWS real reconhece o pedido e só recusa a chave, que é de exemplo.
-    caso("aws", ini(), "OK", "InvalidAccessKeyId")
+    caso("aws", ini(), "OK", "us-east-1.amazonaws.com/personagens/", "InvalidAccessKeyId")
 finally:
     for p in processos:
         p.kill()
