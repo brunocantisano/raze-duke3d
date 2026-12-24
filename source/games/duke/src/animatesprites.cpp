@@ -84,6 +84,25 @@ void drawshadows(tspriteArray& tsprites, tspritetype* t, DDukeActor* h)
 
 // ---------------------------------------------------------------------------
 //
+// raze-duke3d: in third person the player's sprite is made translucent so that
+// it does not hide the aim. On a GLB model that shows the far side of the body
+// through the near one, so models stay solid. Must be called once the final
+// tile is known, because tiles without a model still use the 2D sprite.
+//
+// ---------------------------------------------------------------------------
+
+void solidplayermodel(tspritetype* t, DDukeActor* h)
+{
+	if (getPlayer(h->PlayerIndex())->over_shoulder_on > 0 && tilehasglbmodel(t->spritetexture(), t->pal))
+	{
+		// keep any translucency the actor itself asked for.
+		t->cstat &= ~CSTAT_SPRITE_TRANSLUCENT;
+		t->cstat |= h->spr.cstat & CSTAT_SPRITE_TRANSLUCENT;
+	}
+}
+
+// ---------------------------------------------------------------------------
+//
 // some ugly stuff here: RRRA forces some animations fullbright, 
 // but there is no good way to set this up for CON in any decent way.
 // These frames are being hacked in here. No need to make this configurable, though. 

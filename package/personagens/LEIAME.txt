@@ -330,7 +330,8 @@ personagens do jogo eles substituem.
    - A Alien Queen tem uma variante parada (BOSS4STAYPUT, tile base 4741) que
      usa as mesmas ações da BOSS4.
    - O Duke (jogador) só aparece em terceira pessoa, no multijogador e em
-     espelhos. Para trocar também as mãos, veja o item 3.
+     espelhos. Para trocar também as mãos, veja o item 3. Em terceira pessoa
+     o modelo 3D aparece sólido; o Duke original (2D) continua translúcido.
    - Lista gerada a partir do script original do jogo. Mods que trocam o
      GAME.CON podem ter outras ações.
 
