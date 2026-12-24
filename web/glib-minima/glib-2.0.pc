@@ -1,0 +1,5 @@
+prefix=${pcfiledir}
+Name: GLib
+Description: glib minima do build web (ver glib.h)
+Version: 2.29.0
+Cflags: -I${prefix}

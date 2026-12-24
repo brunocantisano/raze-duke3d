@@ -60,6 +60,13 @@ class FAutoSeg
 	void **begin;
 	void **end;
 
+#ifdef __EMSCRIPTEN__
+	// Static data starts right after the first kilobyte in WebAssembly, so small addresses are valid here.
+	static constexpr intptr_t MinPointer = 0;
+#else
+	static constexpr intptr_t MinPointer = 0xffff;
+#endif
+
 	template <typename T>
 	struct ArgumentType;
 
@@ -116,7 +123,7 @@ public:
 
 		for (void **it = begin; it < end; ++it)
 		{
-			if (intptr_t(it) > 0xffff && *it && intptr_t(*it) > 0xffff)
+			if (intptr_t(it) > MinPointer && *it && intptr_t(*it) > MinPointer)
 			{
 				func(reinterpret_cast<ArgType>(*it));
 			}
@@ -131,7 +138,7 @@ public:
 
 		for (void **it = begin; it < end; ++it)
 		{
-			if (intptr_t(it) > 0xffff && *it && intptr_t(*it) > 0xffff)
+			if (intptr_t(it) > MinPointer && *it && intptr_t(*it) > MinPointer)
 			{
 				if (!func(reinterpret_cast<ArgType>(*it)))
 				{

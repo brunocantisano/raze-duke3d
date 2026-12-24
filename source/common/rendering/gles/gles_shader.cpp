@@ -268,7 +268,11 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 		uniform vec4 lights[MAXIMUM_LIGHT_VECTORS];
 
 		// bone matrix buffers
+		#ifdef BONES_IN_TEXTURE
+		uniform highp sampler2D boneTexture;
+		#else
 		uniform mat4 bones[MAXIMUM_LIGHT_VECTORS];
+		#endif
 
 		uniform	mat4 ProjectionMatrix;
 		uniform	mat4 ViewMatrix;
@@ -402,8 +406,15 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 	vp_comb.Format("#version %s\n\n#define NO_CLIPDISTANCE_SUPPORT\n", gles.shaderVersionString);
 
 	FString fp_comb = vp_comb;
+#ifdef __EMSCRIPTEN__
+	vp_comb.AppendFormat("#define BONES_IN_TEXTURE\n#define BONES_PER_ROW %d\n", BONES_PER_ROW);
+	fp_comb << "#define BONES_IN_TEXTURE\n";
+#endif
 	vp_comb << defines << i_data.GetChars();
 	fp_comb << "$placeholder$\n" << defines << i_data.GetChars();
+#ifdef __EMSCRIPTEN__
+	fp_comb << "out vec4 FragColor;\n";
+#endif
 
 	vp_comb << "#line 1\n";
 	fp_comb << "#line 1\n";
@@ -493,6 +504,11 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 		// This will cause some glitches and regressions but is the only way to avoid total display garbage.
 		vp_comb.Substitute("gl_ClipDistance", "//");
 	}
+
+#ifdef __EMSCRIPTEN__
+	vp_comb = ConvertToES300(vp_comb, true);
+	fp_comb = ConvertToES300(fp_comb, false);
+#endif
 
 	shaderData->hShader = glCreateProgram();
 
@@ -638,6 +654,11 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 
 	int shadowmapindex = glGetUniformLocation(shaderData->hShader, "ShadowMap");
 	if (shadowmapindex >= 0) glUniform1i(shadowmapindex, 16);
+
+#ifdef __EMSCRIPTEN__
+	int boneindex = glGetUniformLocation(shaderData->hShader, "boneTexture");
+	if (boneindex >= 0) glUniform1i(boneindex, BONE_TEXTURE_UNIT);
+#endif
 
 	glUseProgram(0);
 

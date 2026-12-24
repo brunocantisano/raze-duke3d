@@ -646,12 +646,18 @@ void G_ReadConfig(const char* game)
 	GameName = game;
 }
 
-void G_SaveConfig()
+void G_WriteConfig()
 {
 	if (!GameConfig) return;
 	GameConfig->ArchiveGlobalData();
 	GameConfig->ArchiveGameData(GameName.GetChars());
 	GameConfig->WriteConfigFile();
+}
+
+void G_SaveConfig()
+{
+	if (!GameConfig) return;
+	G_WriteConfig();
 	delete GameConfig;
 	GameConfig = nullptr;
 }

@@ -162,6 +162,13 @@ static ALvoid AL_APIENTRY _wrap_ProcessUpdatesSOFT(void)
 }
 
 
+static void DisableDoppler(ALuint source)
+{
+#ifndef __EMSCRIPTEN__	// raze-duke3d: not a source property there, alDopplerFactor turns it off for all.
+	alSourcef(source, AL_DOPPLER_FACTOR, 0.f);
+#endif
+}
+
 class OpenALSoundStream : public SoundStream
 {
 	OpenALSoundRenderer *Renderer;
@@ -205,7 +212,7 @@ class OpenALSoundStream : public SoundStream
 		alSourcef(Source, AL_MAX_GAIN, 1.f);
 		alSourcef(Source, AL_GAIN, 1.f);
 		alSourcef(Source, AL_PITCH, 1.f);
-		alSourcef(Source, AL_DOPPLER_FACTOR, 0.f);
+		DisableDoppler(Source);
 		alSourcef(Source, AL_ROLLOFF_FACTOR, 0.f);
 		alSourcef(Source, AL_SEC_OFFSET, 0.f);
 		alSourcei(Source, AL_SOURCE_RELATIVE, AL_TRUE);
@@ -478,7 +485,8 @@ public:
 		}
 		else if((flags&Float))
 		{
-			if(alIsExtensionPresent("AL_EXT_FLOAT32"))
+			// raze-duke3d: Emscripten compares the name case sensitively and lists it in lower case.
+			if(alIsExtensionPresent("AL_EXT_FLOAT32") || alIsExtensionPresent("AL_EXT_float32"))
 			{
 				if((flags&Mono)) Format = AL_FORMAT_MONO_FLOAT32;
 				else Format = AL_FORMAT_STEREO_FLOAT32;
@@ -683,6 +691,9 @@ OpenALSoundRenderer::OpenALSoundRenderer()
 	// reciprocal. It's important to set these correctly for both doppler
 	// effects and reverb.
 	alSpeedOfSound(343.3f);
+#ifdef __EMSCRIPTEN__
+	alDopplerFactor(0.f);
+#endif
 	if(ALC.EXT_EFX)
 		alListenerf(AL_METERS_PER_UNIT, 1.0f);
 
@@ -733,7 +744,11 @@ OpenALSoundRenderer::OpenALSoundRenderer()
 	// although it can generate reasonable number of sources.
 
 	const int numChannels = max<int>(snd_channels, 2);
+#ifdef __EMSCRIPTEN__
+	int numSources = numChannels;	// raze-duke3d: both values are INT_MAX here and the sum overflows.
+#else
 	int numSources = numMono + numStereo;
+#endif
 
 	if (0 == numSources)
 	{
@@ -1225,8 +1240,10 @@ void OpenALSoundRenderer::UnloadSound(SoundHandle sfx)
 
 SoundStream *OpenALSoundRenderer::CreateStream(SoundStreamCallback callback, int buffbytes, int flags, int samplerate, void *userdata)
 {
+#ifndef __EMSCRIPTEN__	// raze-duke3d: no threads in the browser, UpdateSounds feeds the streams instead.
 	if(StreamThread.get_id() == std::thread::id())
 		StreamThread = std::thread(std::mem_fn(&OpenALSoundRenderer::BackgroundProc), this);
+#endif
 	OpenALSoundStream *stream = new OpenALSoundStream(this);
 	if (!stream->Init(callback, buffbytes, flags, samplerate, userdata))
 	{
@@ -1258,7 +1275,7 @@ FISoundChannel *OpenALSoundRenderer::StartSound(SoundHandle sfx, float vol, floa
 
 	alSourcef(source, AL_REFERENCE_DISTANCE, 1.f);
 	alSourcef(source, AL_MAX_DISTANCE, 1000.f);
-	alSourcef(source, AL_DOPPLER_FACTOR, 0.f);
+	DisableDoppler(source);
 	alSourcef(source, AL_ROLLOFF_FACTOR, 0.f);
 	alSourcef(source, AL_MAX_GAIN, SfxVolume);
 	alSourcef(source, AL_GAIN, SfxVolume*vol);
@@ -1424,7 +1441,7 @@ FISoundChannel *OpenALSoundRenderer::StartSound3D(SoundHandle sfx, SoundListener
 	}
 	alSource3f(source, AL_VELOCITY, vel[0], vel[1], -vel[2]);
 	alSource3f(source, AL_DIRECTION, 0.f, 0.f, 0.f);
-	alSourcef(source, AL_DOPPLER_FACTOR, 0.f);
+	DisableDoppler(source);
 	if(AL.EXT_SOURCE_RADIUS)
 		alSourcef(source, AL_SOURCE_RADIUS, (chanflags&SNDF_AREA) ? AREA_SOUND_RADIUS : 0.f);
 
@@ -1834,6 +1851,11 @@ void OpenALSoundRenderer::UpdateSounds()
 			return;
 		}
 	}
+
+#ifdef __EMSCRIPTEN__
+	for (unsigned i = 0; i < Streams.Size(); i++)
+		Streams[i]->Process();
+#endif
 
 	PurgeStoppedSources();
 }

@@ -111,7 +111,11 @@ void I_DetectOS()
 		char cmdline[256];
 		snprintf(cmdline, sizeof cmdline, ". %s && echo ${PRETTY_NAME}", path);
 
+#ifdef __EMSCRIPTEN__
+		FILE *proc = nullptr;
+#else
 		FILE *proc = popen(cmdline, "r");
+#endif
 
 		if (proc == nullptr)
 			continue;
@@ -148,7 +152,7 @@ void I_StartupJoysticks();
 
 int main (int argc, char **argv)
 {
-#if !defined (__APPLE__)
+#if !defined (__APPLE__) && !defined (__EMSCRIPTEN__)
 	{
 		int s[4] = { SIGSEGV, SIGILL, SIGFPE, SIGBUS };
 		cc_install_handlers(argc, argv, 4, s, GAMENAMELOWERCASE "-crash.log", GetCrashInfo);
@@ -198,6 +202,9 @@ int main (int argc, char **argv)
 
 	const int result = GameMain();
 
+#ifdef __EMSCRIPTEN__
+	return result;	// raze-duke3d: the game has only just started, see MainLoop.
+#endif
 	SDL_Quit();
 
 	return result;

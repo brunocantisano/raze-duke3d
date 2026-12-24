@@ -23,6 +23,8 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 
+#include "zstring.h"
+
 #define USE_GLAD_LOADER 0 // Set to 1 to use the GLAD loader, otherwise use noramal GZDoom loader for PC
 
 #if (USE_GLAD_LOADER)
@@ -64,6 +66,17 @@
 	#define GL_ALREADY_SIGNALED               0x911A
 	#define GL_CONDITION_SATISFIED            0x911C
 
+#elif defined __EMSCRIPTEN__
+	// raze-duke3d: WebGL 2. Everything below is either an extension the
+	// browser may offer or missing there and never called (gles.useMappedBuffers is off).
+	#include <GLES3/gl3.h>
+
+	#define GL_BGRA                           0x80E1
+	#define GL_DEPTH_CLAMP                    0x864F
+	#define GL_TEXTURE_MAX_ANISOTROPY_EXT     0x84FE
+	#define GL_TEXTURE_SWIZZLE_RGBA           0x8E46
+	#define glMapBufferRange(target, offset, length, access) ((void*)nullptr)
+	#define glUnmapBuffer(target)             ((void)0)
 #else
 	#include "gl_load/gl_load.h"
 #endif
@@ -109,6 +122,14 @@ namespace OpenGLESRenderer
 	extern RenderContextGLES gles;
 
 	void InitGLES();
+
+#ifdef __EMSCRIPTEN__
+	// Texture unit for the bone matrices and its width, in matrices of 4 texels.
+	enum { BONE_TEXTURE_UNIT = 15, BONES_PER_ROW = 64, BONE_ROWS = 512 };
+
+	// Turns the GLSL ES 1.00 of the shaders_gles files into the 3.00 that WebGL 2 needs for the bones.
+	FString ConvertToES300(FString code, bool vertex);
+#endif
 }
 
 #ifdef _MSC_VER

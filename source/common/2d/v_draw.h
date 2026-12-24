@@ -1,5 +1,6 @@
 #pragma once
 
+#include <type_traits>
 #include "v_2ddrawer.h"
 #include "c_cvars.h"
 #include "intrect.h"
@@ -282,6 +283,49 @@ void DrawChar(F2DDrawer* drawer, FFont* font, int normalcolor, double x, double 
 
 void DrawTexture(F2DDrawer* drawer, FGameTexture* img, double x, double y, int tags_first, ...);
 void DrawTexture(F2DDrawer *drawer, FTextureID texid, bool animate, double x, double y, int tags_first, ...);
+
+#ifdef __EMSCRIPTEN__
+// raze-duke3d: the functions above read colors, styles and translations as plain integers, but WebAssembly
+// passes a class through '...' as a pointer. These overloads win over them and send the integer instead.
+template<class T> T DrawTagValue(T value)
+{
+	static_assert(std::is_scalar_v<T>, "a class cannot go through '...' here, add a DrawTagValue for it");
+	return value;
+}
+inline uint32_t DrawTagValue(PalEntry value) { return value.d; }
+inline uint32_t DrawTagValue(FRenderStyle value) { return value.AsDWORD; }
+inline int DrawTagValue(FTranslationID value) { return value.index(); }
+
+template<class... T> void DrawText(F2DDrawer* drawer, FFont* font, int normalcolor, double x, double y, const char* string, int tag_first, T... tags)
+{
+	void (*draw)(F2DDrawer*, FFont*, int, double, double, const char*, int, ...) = DrawText;
+	draw(drawer, font, normalcolor, x, y, string, tag_first, DrawTagValue(tags)...);
+}
+
+template<class... T> void DrawText(F2DDrawer* drawer, FFont* font, int normalcolor, double x, double y, const char32_t* string, int tag_first, T... tags)
+{
+	void (*draw)(F2DDrawer*, FFont*, int, double, double, const char32_t*, int, ...) = DrawText;
+	draw(drawer, font, normalcolor, x, y, string, tag_first, DrawTagValue(tags)...);
+}
+
+template<class... T> void DrawChar(F2DDrawer* drawer, FFont* font, int normalcolor, double x, double y, int character, int tag_first, T... tags)
+{
+	void (*draw)(F2DDrawer*, FFont*, int, double, double, int, int, ...) = DrawChar;
+	draw(drawer, font, normalcolor, x, y, character, tag_first, DrawTagValue(tags)...);
+}
+
+template<class... T> void DrawTexture(F2DDrawer* drawer, FGameTexture* img, double x, double y, int tags_first, T... tags)
+{
+	void (*draw)(F2DDrawer*, FGameTexture*, double, double, int, ...) = DrawTexture;
+	draw(drawer, img, x, y, tags_first, DrawTagValue(tags)...);
+}
+
+template<class... T> void DrawTexture(F2DDrawer* drawer, FTextureID texid, bool animate, double x, double y, int tags_first, T... tags)
+{
+	void (*draw)(F2DDrawer*, FTextureID, bool, double, double, int, ...) = DrawTexture;
+	draw(drawer, texid, animate, x, y, tags_first, DrawTagValue(tags)...);
+}
+#endif
 
 void DoDim(F2DDrawer* drawer, PalEntry color, float amount, int x1, int y1, int w, int h, FRenderStyle* style = nullptr);
 void Dim(F2DDrawer* drawer, PalEntry color, float damount, int x1, int y1, int w, int h, FRenderStyle* style = nullptr);

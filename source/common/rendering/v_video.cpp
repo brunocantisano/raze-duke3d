@@ -445,7 +445,12 @@ void IVideo::DumpAdapters ()
 	Printf("Multi-monitor support unavailable.\n");
 }
 
-CUSTOM_CVAR(Bool, vid_fullscreen, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_NOINITCALL)
+#ifdef __EMSCRIPTEN__
+#define VID_FULLSCREEN_DEFAULT false	// raze-duke3d: the player opens the tab in full screen if they want to.
+#else
+#define VID_FULLSCREEN_DEFAULT true
+#endif
+CUSTOM_CVAR(Bool, vid_fullscreen, VID_FULLSCREEN_DEFAULT, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_NOINITCALL)
 {
 	setmodeneeded = true;
 }

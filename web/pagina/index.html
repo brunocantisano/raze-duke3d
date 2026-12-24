@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raze Duke3D</title>
+<style>
+	:root { color-scheme: dark; --fundo: #14100d; --painel: #211a15; --linha: #45382d; --texto: #f1e8dd; --fraco: #b5a596; --cor: #f2a81d; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--texto); font: 16px/1.5 system-ui, sans-serif; }
+	#canvas { display: block; width: 100vw; height: 100vh; outline: none; background: #000; }
+	/* Fica no lugar desde o começo, atrás do menu: o jogo lê o tamanho dele ao abrir. */
+	#inicio { position: fixed; inset: 0; overflow: auto; display: grid; place-items: center; padding: 24px 16px; background: var(--fundo); }
+	main { width: 100%; max-width: 520px; }
+	h1 { margin: 0 0 4px; font-size: 32px; line-height: 1.15; letter-spacing: -.01em; }
+	p { margin: 0 0 20px; color: var(--fraco); }
+	.item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-top: 1px solid var(--linha); }
+	.item > div { min-width: 0; }
+	.item strong { display: block; }
+	.item span { color: var(--fraco); font-size: 14px; overflow-wrap: anywhere; }
+	button, label.botao { flex: none; display: inline-block; min-height: 44px; padding: 10px 16px; border: 1px solid var(--linha); border-radius: 6px; background: var(--painel); color: var(--texto); font: inherit; line-height: 22px; cursor: pointer; }
+	button:hover, label.botao:hover { border-color: var(--cor); }
+	button:focus-visible, label.botao:focus-within { outline: 2px solid var(--cor); outline-offset: 2px; }
+	#jogar { width: 100%; margin-top: 20px; background: var(--cor); border-color: var(--cor); color: #1b1204; font-weight: 700; }
+	#jogar:disabled { background: var(--painel); border-color: var(--linha); color: var(--fraco); cursor: not-allowed; }
+	input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+	progress { width: 100%; height: 8px; margin-top: 20px; accent-color: var(--cor); }
+	#aviso { min-height: 24px; margin: 12px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+	#aviso.erro { color: #ff9b85; }
+	[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Tela do jogo"></canvas>
+<div id="inicio">
+	<main>
+		<h1>Raze Duke3D</h1>
+		<p>Os arquivos que você escolher ficam só neste navegador.</p>
+		<div class="item">
+			<div><strong>Dados do jogo</strong><span id="grp-estado">Escolha o seu DUKE3D.GRP</span></div>
+			<label class="botao"><input type="file" id="grp" accept=".grp,.GRP"><span id="grp-botao" style="color:inherit;font-size:inherit">Escolher</span></label>
+		</div>
+		<div class="item">
+			<div><strong>Personagens</strong><span id="pers-estado">Os do site</span></div>
+			<label class="botao"><input type="file" id="pers" webkitdirectory multiple>Usar uma pasta</label>
+			<button type="button" id="pers-site" hidden>Usar os do site</button>
+		</div>
+		<button type="button" id="jogar" disabled>Jogar</button>
+		<progress id="barra" max="1" value="0" hidden aria-label="Carregando"></progress>
+		<p id="aviso" role="status"></p>
+	</main>
+</div>
+<script src="config.js"></script>
+<script src="raze.js"></script>
+<script src="jogo.js"></script>
+</body>
+</html>

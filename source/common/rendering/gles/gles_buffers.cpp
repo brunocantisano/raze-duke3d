@@ -314,7 +314,9 @@ void GLVertexBuffer::Bind(int *offsets)
 				glVertexAttribPointer(i, attrinf.size, attrinf.format, attrinf.normalize, (GLsizei)mStride, (void*)(intptr_t)ofs);
 			else
 			{
+#ifndef __EMSCRIPTEN__	// always available in WebGL 2
 				if (gles.glesMode >= GLES_MODE_OGL3)
+#endif
 					glVertexAttribIPointer(i, attrinf.size, attrinf.format, (GLsizei)mStride, (void*)(intptr_t)ofs);
 			}
 		}

@@ -50,6 +50,7 @@
 #include "gles_shaderprogram.h"
 #include "flatvertices.h"
 #include "hw_lightbuffer.h"
+#include "hw_bonebuffer.h"
 #include "r_videoscale.h"
 #include "model.h"
 #include "gles_postprocessstate.h"
@@ -100,7 +101,49 @@ FGLRenderer::~FGLRenderer()
 
 	if (mBuffers) delete mBuffers;
 	if (mPresentShader) delete mPresentShader;
+#ifdef __EMSCRIPTEN__
+	if (mBoneTexture) glDeleteTextures(1, &mBoneTexture);
+#endif
 }
+
+#ifdef __EMSCRIPTEN__
+//===========================================================================
+//
+// raze-duke3d: WebGL has no buffer textures and too few uniforms for all the
+// bones of a frame, so the vertex shader reads them from a texture. Only the
+// matrices added since the last call are sent.
+//
+//===========================================================================
+
+void FGLRenderer::UploadBones()
+{
+	const float* bones = (const float*)screen->mBones->GetBuffer()->Memory();
+	int count = min<int>(screen->mBones->GetCurrentIndex(), BONES_PER_ROW * BONE_ROWS);
+
+	if (bones != mBoneSource || count < mBonesUploaded)
+	{
+		mBoneSource = bones;
+		mBonesUploaded = 0;
+	}
+	if (count == mBonesUploaded && mBoneTexture) return;
+
+	glActiveTexture(GL_TEXTURE0 + BONE_TEXTURE_UNIT);
+	if (!mBoneTexture)
+	{
+		glGenTextures(1, &mBoneTexture);
+		glBindTexture(GL_TEXTURE_2D, mBoneTexture);
+		glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, BONES_PER_ROW * 4, BONE_ROWS);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	}
+	int firstrow = mBonesUploaded / BONES_PER_ROW;
+	int lastrow = (count + BONES_PER_ROW - 1) / BONES_PER_ROW;
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, firstrow, BONES_PER_ROW * 4, lastrow - firstrow, GL_RGBA, GL_FLOAT, bones + firstrow * BONES_PER_ROW * 16);
+	glActiveTexture(GL_TEXTURE0);
+	mBonesUploaded = count;
+}
+#endif
 
 //===========================================================================
 // 

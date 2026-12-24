@@ -255,6 +255,9 @@ void DFrameBuffer::FPSLimit()
 	using namespace std::chrono;
 	using namespace std::this_thread;
 
+#ifdef __EMSCRIPTEN__
+	return;	// raze-duke3d: the browser sets the frame rate.
+#endif
 	if (vid_maxfps <= 0 || cl_capfps)
 		return;
 

@@ -10,6 +10,10 @@ varying vec4 vColor;
 attribute vec4 aVertex2;
 attribute vec4 aNormal;
 attribute vec4 aNormal2;
+#ifdef BONES_IN_TEXTURE
+attribute vec4 aBoneWeight;
+attribute uvec4 aBoneSelector;
+#endif
 
 varying vec4 pixelpos;
 varying vec3 glowdist;
@@ -23,6 +27,25 @@ varying vec4 ClipDistanceA;
 varying vec4 ClipDistanceB;
 #endif
 
+#if defined(BONES_IN_TEXTURE) && !defined(SIMPLE)
+// raze-duke3d: animated GLB characters in the browser. Same math as shaders/glsl/main.vp.
+void AddWeightedBone(uint boneIndex, float weight, inout vec4 position, inout vec3 normal)
+{
+	if (weight != 0.0)
+	{
+		int index = uBoneIndexBase + int(boneIndex);
+		ivec2 texel = ivec2((index % BONES_PER_ROW) * 4, index / BONES_PER_ROW);
+		mat4 transform = mat4(
+			texelFetch(boneTexture, texel, 0),
+			texelFetch(boneTexture, texel + ivec2(1, 0), 0),
+			texelFetch(boneTexture, texel + ivec2(2, 0), 0),
+			texelFetch(boneTexture, texel + ivec2(3, 0), 0));
+		position += (transform * aPosition) * weight;
+		normal += (mat3(transform) * aNormal.xyz) * weight;
+	}
+}
+#endif
+
 void main()
 {
 	float ClipDistance0, ClipDistance1, ClipDistance2, ClipDistance3, ClipDistance4;
@@ -32,6 +55,24 @@ void main()
 
 	parmTexCoord = aTexCoord;
 	parmPosition = aPosition;
+
+	#ifndef SIMPLE
+		vec3 parmNormal = mix(aNormal.xyz, aNormal2.xyz, uInterpolationFactor);
+		#ifdef BONES_IN_TEXTURE
+			if (uBoneIndexBase >= 0 && aBoneWeight != vec4(0.0))
+			{
+				// We use low precision input for our bone weights. Rescale so the sum still is 1.0
+				vec4 boneWeight = aBoneWeight / (aBoneWeight.x + aBoneWeight.y + aBoneWeight.z + aBoneWeight.w);
+				parmPosition = vec4(0.0);
+				parmNormal = vec3(0.0);
+				AddWeightedBone(aBoneSelector.x, boneWeight.x, parmPosition, parmNormal);
+				AddWeightedBone(aBoneSelector.y, boneWeight.y, parmPosition, parmNormal);
+				AddWeightedBone(aBoneSelector.z, boneWeight.z, parmPosition, parmNormal);
+				AddWeightedBone(aBoneSelector.w, boneWeight.w, parmPosition, parmNormal);
+				parmPosition.w = 1.0; // For numerical stability
+			}
+		#endif
+	#endif
 
 	#ifndef SIMPLE
 		vec4 worldcoord = ModelMatrix * mix(parmPosition, aVertex2, uInterpolationFactor);
@@ -82,9 +123,9 @@ void main()
 			if ((useVertexData & 2) == 0)
 				vWorldNormal = NormalModelMatrix * vec4(uVertexNormal.xyz, 1.0);
 			else
-				vWorldNormal = NormalModelMatrix * vec4(normalize(mix(aNormal.xyz, aNormal2.xyz, uInterpolationFactor)), 1.0);
+				vWorldNormal = NormalModelMatrix * vec4(normalize(parmNormal), 1.0);
 		#else
-			vWorldNormal = NormalModelMatrix * vec4(normalize(mix(aNormal.xyz, aNormal2.xyz, uInterpolationFactor)), 1.0);
+			vWorldNormal = NormalModelMatrix * vec4(normalize(parmNormal), 1.0);
 		#endif
 		vEyeNormal = NormalViewMatrix * vWorldNormal;
 	#endif
