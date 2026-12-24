@@ -243,6 +243,7 @@ void thunder(void);
 bool checkhitswitch(DDukePlayer* const p, walltype* wwal, DDukeActor* act);
 
 void drawshadows(tspriteArray& tsprites, tspritetype* t, DDukeActor* h);
+void solidplayermodel(tspritetype* t, DDukeActor* h);
 void applyanimations(tspritetype* t, DDukeActor* h, const DVector2& viewVec, DAngle viewang);
 
 int LookupAction(PClass* self, FName name);

@@ -233,6 +233,7 @@ void animatesprites_r(tspriteArray& tsprites, const DVector2& viewVec, DAngle vi
 			}
 		}
 		applyanimations(t, h, viewVec, viewang);
+		if (h->isPlayer()) solidplayermodel(t, h);
 
 		if (h->spr.statnum == STAT_DUMMYPLAYER || badguy(h) || (h->isPlayer() && h->GetOwner()))
 		{

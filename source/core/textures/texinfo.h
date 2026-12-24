@@ -124,6 +124,7 @@ bool PickTexture(FGameTexture* tex, int paletteid, TexturePick& pick, bool wanti
 
 void tileUpdatePicnum(FTextureID& tileptr, int randomize = -1);
 void tileUpdateAnimations();
+bool tilehasglbmodel(FTextureID texid, int pal);
 int tilehasmodelorvoxel(FTextureID tilenume, int pal);
 
 inline const TexExtInfo& GetExtInfo(FTextureID tex) // this is only for reading, not for modifying!

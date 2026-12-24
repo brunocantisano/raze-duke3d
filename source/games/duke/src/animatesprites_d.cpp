@@ -188,6 +188,7 @@ void animatesprites_d(tspriteArray& tsprites, const DVector2& viewVec, DAngle vi
 
 
 				t->pal = p->palookup;
+				solidplayermodel(t, h);
 				continue;
 			}
 			if (p->on_crane == nullptr && (h->sector()->lotag & 0x7ff) != 1)
@@ -217,6 +218,7 @@ void animatesprites_d(tspriteArray& tsprites, const DVector2& viewVec, DAngle vi
 		}
 
 		applyanimations(t, h, viewVec, viewang);
+		if (h->isPlayer()) solidplayermodel(t, h);
 
 		if (h->spr.statnum == STAT_DUMMYPLAYER || badguy(h) || (h->isPlayer() && h->GetOwner()))
 		{
