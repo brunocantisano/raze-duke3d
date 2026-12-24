@@ -50,6 +50,9 @@
 #include "files.h"
 #ifdef PERSONAGENS_ONLINE
 #include "personagens_online.h"
+#include "common/widgets/downloadwindow.h"
+#include "engineerrors.h"
+#include "i_time.h"
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -340,8 +343,6 @@ static int FileSystemPrintf(FSMessageLevel level, const char* fmt, ...)
 //
 //==========================================================================
 
-void I_SetWindowTitle(const char* caption);
-
 // Nobody looks at the console during startup, so failures get a message box.
 void I_ShowCharacterProblems(const char* text)
 {
@@ -351,10 +352,15 @@ void I_ShowCharacterProblems(const char* text)
 #endif
 }
 
-static FString GetOnlineCharacters()
+static FString onlineCharacters;
+
+// Waits for the download, with a progress window if it takes more than a moment.
+// This must run before the game's window opens: that one stays black until the
+// files are loaded.
+void WaitForOnlineCharacters()
 {
 #ifdef PERSONAGENS_ONLINE
-	std::string title, problems;
+	std::string problems;
 	bool failed = false;
 	auto log = [&](PersonagensOnline::Nivel level, const std::string& text)
 	{
@@ -363,25 +369,33 @@ static FString GetOnlineCharacters()
 		if (level == PersonagensOnline::Nivel::Erro) failed = true;
 		if (level != PersonagensOnline::Nivel::Info) problems += text + "\n\n";
 	};
-	auto progress = [&](const std::string& text)
+
+	std::unique_ptr<DownloadWindow> window;
+	const uint64_t start = I_msTime();
+	auto progress = [&](const PersonagensOnline::Andamento& now)
 	{
-#ifdef _WIN32
-		// Checking the queue is enough for Windows not to flag the window as hung.
-		MSG msg;
-		PeekMessage(&msg, nullptr, 0, 0, PM_NOREMOVE);
-#endif
-		if (text != title)
+		if (!window)
 		{
-			title = text;
-			I_SetWindowTitle(title.c_str());
+			if (I_msTime() - start < 300) return;
+			window = std::make_unique<DownloadWindow>();
+			window->Show();
 		}
+		const int percent = now.Porcento();
+		FString status = "Verificando os personagens...", detail;
+		if (now.baixando && now.arquivos > 0)
+		{
+			status = percent >= 0 ? FStringf("Baixando os personagens: %d%%", percent) : FString("Baixando os personagens...");
+			detail.Format("Arquivo %d de %d", now.arquivo, now.arquivos);
+			if (now.total > 0) detail.AppendFormat("  -  %.1f de %.1f MB", now.baixado / 1048576., now.total / 1048576.);
+			detail.Substitute(".", ",");
+		}
+		window->SetProgress(status.GetChars(), detail.GetChars(), percent);
+		DisplayWindow::ProcessEvents();
+		if (window->Closed()) throw CExitEvent(0);	// the player gave up; this also cancels the download
 	};
-	FString dir = PersonagensOnline::Esperar(log, progress).c_str();
-	if (!title.empty()) I_SetWindowTitle(nullptr);
+	onlineCharacters = PersonagensOnline::Esperar(log, progress).c_str();
+	window.reset();
 	if (failed) I_ShowCharacterProblems(problems.c_str());
-	return dir;
-#else
-	return "";
 #endif
 }
 
@@ -457,7 +471,7 @@ void InitFileSystem(TArray<GrpEntry>& groups)
 	// from the site, their folder takes its place.
 	if (!Args->CheckParm("-nopersonagens"))
 	{
-		FString modeldir = GetOnlineCharacters();
+		FString modeldir = onlineCharacters;
 		if (modeldir.IsEmpty()) modeldir = progdir + "personagens";
 		bool isdir = false;
 		if (DirEntryExists(modeldir.GetChars(), &isdir) && isdir)
