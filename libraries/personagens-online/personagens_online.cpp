@@ -4,6 +4,7 @@
 #include <curl/curl.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -373,6 +374,7 @@ class S3
 	const std::atomic<bool>& cancelar;
 	Dono<CURL, curl_easy_cleanup> curl;
 	std::string chave, segredo, token, regiao, base;
+	std::function<void(int64_t)> aoReceber;	// bytes do arquivo atual que já chegaram
 
 	static size_t AoReceber(char* dados, size_t tam, size_t n, void* f)
 	{
@@ -387,9 +389,40 @@ class S3
 		return tam * n;
 	}
 
-	static int AoProgredir(void* s3, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+	static int AoProgredir(void* ponteiro, curl_off_t, curl_off_t recebido, curl_off_t, curl_off_t)
 	{
-		return ((S3*)s3)->cancelar ? 1 : 0;
+		auto s3 = (S3*)ponteiro;
+		if (s3->aoReceber) s3->aoReceber(recebido);
+		return s3->cancelar ? 1 : 0;
+	}
+
+	// Opções comuns a todo pedido. Devolve os cabeçalhos, que quem chama libera.
+	curl_slist* Preparar(const std::string& url, const std::string& etag)
+	{
+		CURL* c = curl.get();
+		curl_easy_reset(c);
+		curl_easy_setopt(c, CURLOPT_URL, url.c_str());
+		curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https,http");
+		curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+		curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
+		// Desiste se ficar 20 s abaixo de 1 KB/s; arquivos grandes não têm prazo.
+		curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+		curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 20L);
+		curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+		curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, AoProgredir);
+		curl_easy_setopt(c, CURLOPT_XFERINFODATA, this);
+
+		curl_slist* cabecalhos = nullptr;
+		if (!etag.empty()) cabecalhos = curl_slist_append(cabecalhos, ("If-None-Match: " + etag).c_str());
+		if (!chave.empty())
+		{
+			curl_easy_setopt(c, CURLOPT_AWS_SIGV4, ("aws:amz:" + regiao + ":s3").c_str());
+			curl_easy_setopt(c, CURLOPT_USERNAME, chave.c_str());
+			curl_easy_setopt(c, CURLOPT_PASSWORD, segredo.c_str());
+			if (!token.empty()) cabecalhos = curl_slist_append(cabecalhos, ("x-amz-security-token: " + token).c_str());
+		}
+		curl_easy_setopt(c, CURLOPT_HTTPHEADER, cabecalhos);
+		return cabecalhos;
 	}
 
 	static std::string Codificar(const std::string& caminho)
@@ -436,8 +469,32 @@ public:
 
 	enum class Resultado { Baixado, SemMudanca, Falhou };
 
+	// Pergunta o tamanho do arquivo, sem baixar. "tamanho" fica 0 se o servidor não
+	// disser e "igual" diz se a versão do "etag" ainda vale. Devolve false se o
+	// servidor não respondeu; o motivo aparece ao baixar.
+	bool Consultar(const std::string& arquivo, const std::string& etag, int64_t& tamanho, bool& igual)
+	{
+		CURL* c = curl.get();
+		tamanho = 0;
+		igual = false;
+		if (!c) return false;
+		auto cabecalhos = Preparar(Url(arquivo), etag);
+		curl_easy_setopt(c, CURLOPT_NOBODY, 1L);
+		CURLcode rc = curl_easy_perform(c);
+		long status = 0;
+		curl_off_t n = 0;
+		curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+		curl_easy_getinfo(c, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &n);
+		curl_slist_free_all(cabecalhos);
+		if (rc != CURLE_OK) return false;
+		igual = status == 304;
+		if (status == 200 && n > 0) tamanho = n;
+		return true;
+	}
+
 	// "etag" entra com a versão que já está no disco (ou vazio) e sai com a nova.
-	Resultado Baixar(const std::string& arquivo, const fs::path& destino, std::string& etag, std::string& erro)
+	// "receber" acompanha os bytes que chegam.
+	Resultado Baixar(const std::string& arquivo, const fs::path& destino, std::string& etag, std::string& erro, const std::function<void(int64_t)>& receber)
 	{
 		CURL* c = curl.get();
 		if (!c)
@@ -454,37 +511,19 @@ public:
 			return Resultado::Falhou;
 		}
 
-		std::string url = Url(arquivo), novoEtag, assinatura = "aws:amz:" + regiao + ":s3";
+		std::string novoEtag;
 		char detalhe[CURL_ERROR_SIZE] = "";
-		curl_easy_reset(c);
-		curl_easy_setopt(c, CURLOPT_URL, url.c_str());
-		curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https,http");
+		auto cabecalhos = Preparar(Url(arquivo), etag);
 		curl_easy_setopt(c, CURLOPT_ERRORBUFFER, detalhe);
-		curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
-		curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
-		// Desiste se ficar 20 s abaixo de 1 KB/s; arquivos grandes não têm prazo.
-		curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1024L);
-		curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 20L);
 		curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, AoReceber);
 		curl_easy_setopt(c, CURLOPT_WRITEDATA, &saida);
 		curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, AoReceberCabecalho);
 		curl_easy_setopt(c, CURLOPT_HEADERDATA, &novoEtag);
-		curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
-		curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, AoProgredir);
-		curl_easy_setopt(c, CURLOPT_XFERINFODATA, this);
 
-		curl_slist* cabecalhos = nullptr;
-		if (!etag.empty()) cabecalhos = curl_slist_append(cabecalhos, ("If-None-Match: " + etag).c_str());
-		if (!chave.empty())
-		{
-			curl_easy_setopt(c, CURLOPT_AWS_SIGV4, assinatura.c_str());
-			curl_easy_setopt(c, CURLOPT_USERNAME, chave.c_str());
-			curl_easy_setopt(c, CURLOPT_PASSWORD, segredo.c_str());
-			if (!token.empty()) cabecalhos = curl_slist_append(cabecalhos, ("x-amz-security-token: " + token).c_str());
-		}
-		curl_easy_setopt(c, CURLOPT_HTTPHEADER, cabecalhos);
-
+		aoReceber = receber;
 		CURLcode rc = curl_easy_perform(c);
+		aoReceber = nullptr;
+		curl_easy_setopt(c, CURLOPT_ERRORBUFFER, nullptr);	// "detalhe" some ao sair daqui
 		long status = 0;
 		curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
 		curl_slist_free_all(cabecalhos);
@@ -565,7 +604,8 @@ class Busca
 	std::thread thread;
 	std::mutex trava;
 	std::vector<std::pair<Nivel, std::string>> mensagens;
-	std::string progresso, resultado;
+	Andamento progresso;
+	std::string resultado;
 	std::atomic<bool> cancelar{ false }, terminou{ false };
 	std::ofstream arquivoLog;	// ao lado do executável, fácil de achar e de enviar
 
@@ -576,10 +616,10 @@ class Busca
 		arquivoLog << (nivel == Nivel::Erro ? "ERRO: " : nivel == Nivel::Aviso ? "AVISO: " : "") << texto << std::endl;
 	}
 
-	void Progresso(const std::string& texto)
+	void Progresso(const Andamento& a)
 	{
 		std::lock_guard<std::mutex> l(trava);
-		progresso = texto;
+		progresso = a;
 	}
 
 	// Cabeçalho do GLB: "glTF", versão e tamanho total, em little endian.
@@ -603,23 +643,61 @@ class Busca
 		auto lista = ArquivosCitados(def);
 		Log(Nivel::Info, "S3: " + std::to_string(lista.size()) + " arquivo(s) citado(s) no personagens.def, em " + s3.Url(""));
 		int baixados = 0, iguais = 0, falhas = 0;
-		for (size_t i = 0; i < lista.size() && !cancelar; i++)
+
+		// Primeiro os tamanhos, para a porcentagem valer para o conjunto.
+		struct Pendente { std::string nome, etag; fs::path destino; bool jaExiste; int64_t tamanho; };
+		std::vector<Pendente> pendentes;
+		Andamento a;
+		bool responde = true;
+		for (auto& nome : lista)
 		{
-			auto& nome = lista[i];
+			if (cancelar) return;
 			if (!CaminhoSeguro(nome))
 			{
 				Log(Nivel::Aviso, "caminho recusado no personagens.def: " + nome);
 				falhas++;
 				continue;
 			}
-			Progresso("Baixando personagens (" + std::to_string(i + 1) + "/" + std::to_string(lista.size()) + ")");
 			std::error_code ec;
-			auto destino = arquivos / fs::u8path(nome);
-			fs::create_directories(destino.parent_path(), ec);
-			bool jaExiste = fs::is_regular_file(destino, ec);
+			Pendente p;
+			p.nome = nome;
+			p.destino = arquivos / fs::u8path(nome);
+			p.jaExiste = fs::is_regular_file(p.destino, ec);
+			if (p.jaExiste) p.etag = etags[s3.Url(nome)];
+			p.tamanho = 0;
+			bool igual = false;
+			if (responde) responde = s3.Consultar(nome, p.etag, p.tamanho, igual);
+			if (igual)
+			{
+				iguais++;
+				continue;
+			}
+			a.total += p.tamanho;
+			pendentes.push_back(p);
+		}
+
+		a.baixando = true;
+		a.arquivos = (int)pendentes.size();
+		int64_t anteriores = 0;		// bytes dos arquivos que já terminaram
+		for (auto& p : pendentes)
+		{
+			if (cancelar) return;
+			a.arquivo++;
+			a.baixado = anteriores;
+			Progresso(a);
+			std::error_code ec;
+			fs::create_directories(p.destino.parent_path(), ec);
+			auto& nome = p.nome;
+			auto& destino = p.destino;
+			bool jaExiste = p.jaExiste;
 			auto url = s3.Url(nome);
-			std::string etag = jaExiste ? etags[url] : "", erro;
-			switch (s3.Baixar(nome, destino, etag, erro))
+			std::string etag = p.etag, erro;
+			auto receber = [&](int64_t bytes)
+			{
+				a.baixado = anteriores + std::min(bytes, p.tamanho);
+				Progresso(a);
+			};
+			switch (s3.Baixar(nome, destino, etag, erro, receber))
 			{
 			case S3::Resultado::Baixado:
 				etags[url] = etag;
@@ -636,6 +714,7 @@ class Busca
 				if (!cancelar) Log(Nivel::Erro, "S3: " + nome + ": " + erro + (jaExiste ? "; usando a cópia já baixada" : ""));
 				break;
 			}
+			anteriores += p.tamanho;
 		}
 		Log(falhas ? Nivel::Aviso : Nivel::Info, std::to_string(baixados) + " arquivo(s) baixado(s), " +
 			std::to_string(iguais) + " sem mudança, " + std::to_string(falhas) + " com falha");
@@ -678,7 +757,6 @@ class Busca
 		}
 		else
 		{
-			Progresso("Buscando personagens");
 			if (!BuscarDef(ini, [this](Nivel n, const std::string& t) { Log(n, t); }, def, erro)) Log(Nivel::Erro, erro);
 			else if (fs::create_directories(arquivos, ec); ec)
 			{
@@ -716,12 +794,12 @@ public:
 		if (thread.joinable()) thread.join();
 	}
 
-	std::string Esperar(const LogFunc& log, const std::function<void(const std::string&)>& aoProgredir)
+	std::string Esperar(const LogFunc& log, const std::function<void(const Andamento&)>& aoProgredir)
 	{
 		for (bool fim = false; !fim; )
 		{
 			fim = terminou;
-			std::string atual;
+			Andamento atual;
 			std::vector<std::pair<Nivel, std::string>> novas;
 			{
 				std::lock_guard<std::mutex> l(trava);
@@ -751,12 +829,11 @@ void Iniciar(const std::string& pasta)
 	atual = std::make_unique<Busca>(pasta);
 }
 
-std::string Esperar(const LogFunc& log, const std::function<void(const std::string&)>& progresso)
+std::string Esperar(const LogFunc& log, const std::function<void(const Andamento&)>& progresso)
 {
-	if (!atual) return "";
-	auto r = atual->Esperar(log, progresso);
-	atual.reset();
-	return r;
+	// Sai de "atual" já aqui: se "progresso" lançar, o destrutor cancela a busca.
+	auto busca = std::move(atual);
+	return busca ? busca->Esperar(log, progresso) : "";
 }
 
 void Registrar(const std::string& texto)

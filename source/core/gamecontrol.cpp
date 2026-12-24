@@ -637,7 +637,7 @@ int GameMain()
 		gi->FreeLevelData();
 		for (int i = 0; i < MAXPLAYERS; i++)
 		{
-			PlayerArray[i]->Destroy();
+			if (PlayerArray[i]) PlayerArray[i]->Destroy();	// null when leaving before the game is set up
 			PlayerArray[i] = nullptr;
 		}
 	}
@@ -1014,6 +1014,8 @@ static void InitTextures(TArray<GrpEntry>& usedgroups)
 
 static uint8_t palindexmap[256];
 
+void WaitForOnlineCharacters();
+
 int RunGame()
 {
 	GameStartupInfo.FgColor = 0xffffff;
@@ -1049,13 +1051,14 @@ int RunGame()
 	}
 #ifdef PERSONAGENS_ONLINE
 	// raze-duke3d: start fetching the characters right away, while the player
-	// picks a game. InitFileSystem waits for the result.
+	// picks a game. WaitForOnlineCharacters waits for the result.
 	if (!Args->CheckParm("-nopersonagens")) PersonagensOnline::Iniciar(progdir.GetChars());
 #endif
 	I_DetectOS();
 	userConfig.ProcessOptions();
 	GetGames();
 	auto usedgroups = SetupGame();
+	if (usedgroups.Size() > 0) WaitForOnlineCharacters();
 
 	V_InitScreenSize();
 	V_InitScreen();

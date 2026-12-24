@@ -32,6 +32,7 @@ Personagens online (MongoDB + S3):
    - Quando a busca funciona, os personagens online substituem a pasta
      "personagens". Sem internet, vale a ultima copia baixada, que fica em
      personagens-online\arquivos.
+   - Enquanto baixa, uma janela mostra a porcentagem. O jogo abre em seguida.
    - Se a busca falhar, o jogo avisa numa janela. O arquivo personagens-online.log,
      ao lado do raze.exe, conta passo a passo o que aconteceu (sem as chaves).
    - NAO compartilhe o personagens-online.ini: ele contem as suas chaves.
