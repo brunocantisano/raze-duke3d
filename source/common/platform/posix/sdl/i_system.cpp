@@ -54,6 +54,9 @@
 #endif
 
 #include <SDL.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include "version.h"
 #include "cmdlib.h"
@@ -87,6 +90,9 @@ void I_SetIWADInfo()
 
 extern "C" int I_FileAvailable(const char* filename)
 {
+#ifdef __EMSCRIPTEN__
+	return 0;
+#else
 	FString cmd = "which {0} >/dev/null 2>&1";
 	cmd.Substitute("{0}", filename);
 
@@ -97,6 +103,7 @@ extern "C" int I_FileAvailable(const char* filename)
 	}
 
 	return 0;
+#endif
 }
 
 //
@@ -142,7 +149,9 @@ void Unix_I_FatalError(const char* errortext)
 
 void I_ShowFatalError(const char *message)
 {
-#ifdef __APPLE__
+#ifdef __EMSCRIPTEN__
+	EM_ASM({ (Module.aoFalhar || console.error)(UTF8ToString($0)); }, message);
+#elif defined __APPLE__
 	Mac_I_FatalError(message);
 #elif defined __unix__
 	Unix_I_FatalError(message);
@@ -300,6 +309,9 @@ void I_PrintStr(const char *cp)
 
 int I_PickIWad (WadStuff *wads, int numwads, bool showwin, int defaultiwad, int& autoloadflags, FString &extraArgs)
 {
+#ifdef __EMSCRIPTEN__
+	showwin = false;	// raze-duke3d: the page picks the game, a modal window cannot run here.
+#endif
 	if (!showwin)
 	{
 		return defaultiwad;

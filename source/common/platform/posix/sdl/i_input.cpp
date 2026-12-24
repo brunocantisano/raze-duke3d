@@ -31,6 +31,9 @@
 **
 */
 #include <SDL.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "m_argv.h"
 #include "v_video.h"
 
@@ -181,10 +184,17 @@ void I_SetMouseCapture()
 	// Clear out any mouse movement.
 	SDL_GetRelativeMouseState (NULL, NULL);
 	SDL_SetRelativeMouseMode (SDL_TRUE);
+#ifdef __EMSCRIPTEN__
+	EM_ASM({ Module.querMouse = true; Module.mouseX = 0; Module.mouseY = 0; });
+#endif
 }
 
 void I_ReleaseMouseCapture()
 {
+#ifdef __EMSCRIPTEN__
+	// Set first, so that the page knows it was not the player who let go of the mouse.
+	EM_ASM({ Module.querMouse = false; });
+#endif
 	SDL_SetRelativeMouseMode (SDL_FALSE);
 }
 
@@ -197,7 +207,14 @@ static void MouseRead ()
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	// raze-duke3d: until the browser locks the pointer, SDL reports the distance to the centre of the
+	// window as movement and the view jumps. The page adds up only what comes from a locked pointer.
+	x = EM_ASM_INT({ const v = Module.mouseX | 0; Module.mouseX = 0; return v; });
+	y = EM_ASM_INT({ const v = Module.mouseY | 0; Module.mouseY = 0; return v; });
+#else
 	SDL_GetRelativeMouseState (&x, &y);
+#endif
 	PostMouseMove (x, y);
 }
 

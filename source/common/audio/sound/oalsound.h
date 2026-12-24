@@ -12,8 +12,10 @@
 
 #ifndef NO_OPENAL
 
+#if defined DYN_OPENAL || defined __EMSCRIPTEN__
 #ifdef DYN_OPENAL
 #define AL_NO_PROTOTYPES
+#endif
 #include "thirdparty/al.h"
 #include "thirdparty/alc.h"
 #else

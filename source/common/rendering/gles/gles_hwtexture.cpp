@@ -159,6 +159,24 @@ unsigned int FHardwareTexture::CreateTexture(unsigned char * buffer, int w, int 
 		}
 	}
 
+#ifdef __EMSCRIPTEN__
+	// raze-duke3d: WebGL has no BGRA. The buffer may belong to the caller, so swap in a copy.
+	TArray<uint8_t> rgba;
+	if (sourcetype == GL_BGRA)
+	{
+		sourcetype = texformat = GL_RGBA;
+		rgba.Resize(rw * rh * 4);
+		const uint32_t* src = (const uint32_t*)buffer;
+		uint32_t* dst = (uint32_t*)rgba.Data();
+		for (int i = 0; i < rw * rh; i++)
+		{
+			uint32_t c = src[i];
+			dst[i] = (c & 0xff00ff00) | ((c >> 16) & 0xff) | ((c & 0xff) << 16);
+		}
+		glTexImage2D(GL_TEXTURE_2D, 0, texformat, rw, rh, 0, sourcetype, GL_UNSIGNED_BYTE, rgba.Data());
+	}
+	else
+#endif
 	glTexImage2D(GL_TEXTURE_2D, 0, texformat, rw, rh, 0, sourcetype, GL_UNSIGNED_BYTE, buffer);
 
 	if (gles.glesMode != GLES_MODE_GLES)

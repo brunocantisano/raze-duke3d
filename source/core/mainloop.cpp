@@ -61,6 +61,9 @@
 
 
 #include <chrono>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <thread>
 #include "c_cvars.h"
 #include "i_time.h"
@@ -419,6 +422,10 @@ void Display()
 		return;
 	}
 	
+#ifdef __EMSCRIPTEN__
+	nextwipe = wipe_None;	// raze-duke3d: PerformWipe draws many frames without returning, which a page cannot show.
+#endif
+
 	FTexture* wipestart = nullptr;
 	if (nextwipe != wipe_None)
 	{
@@ -517,6 +524,9 @@ void Display()
 
 static void TicStabilityWait()
 {
+#ifdef __EMSCRIPTEN__
+	return;	// raze-duke3d: the browser paces the frames, spinning here would only freeze the page.
+#endif
 	using namespace std::chrono;
 	using namespace std::this_thread;
 
@@ -566,6 +576,10 @@ void TryRunTics (void)
 
 	if (vid_dontdowait && ((vid_maxfps > 0) || (vid_vsync == true)))
 		doWait = false;
+
+#ifdef __EMSCRIPTEN__
+	doWait = false;	// raze-duke3d: the page may not be blocked until the next tic.
+#endif
 
 	// get real tics
 	if (doWait)
@@ -724,9 +738,16 @@ void TryRunTics (void)
 //
 //==========================================================================
 
+static int lasttic;
+
+static void MainLoopFrame();
+#ifdef __EMSCRIPTEN__
+static void WebFrame();
+#endif
+
 void MainLoop ()
 {
-	int lasttic = 0;
+	lasttic = 0;
 
 	// Clamp the timer to TICRATE until the playloop has been entered.
 	r_NoInterpolate = true;
@@ -745,8 +766,16 @@ void MainLoop ()
 		}
 	}
 
-	for (;;)
-	{
+#ifdef __EMSCRIPTEN__
+	// raze-duke3d: the browser calls every frame, so this one returns. See WebFrame.
+	emscripten_set_main_loop(WebFrame, 0, false);
+#else
+	for (;;) MainLoopFrame();
+#endif
+}
+
+static void MainLoopFrame()
+{
 		try
 		{
 			// frame syncronous IO operations
@@ -787,6 +816,41 @@ void MainLoop ()
 			M_ClearMenus();
 			C_FullConsole();
 		}
-	}
 }
+
+#ifdef __EMSCRIPTEN__
+void G_WriteConfig();
+
+// The page calls this when the player leaves: closing a tab does not reach GameShutdown.
+extern "C" EMSCRIPTEN_KEEPALIVE void WebSaveConfig()
+{
+	if (gi) G_WriteConfig();
+}
+
+int GameShutdown(int r);
+void I_ShowFatalError(const char* message);
+
+// Does for one frame what GameMain does around the whole game on the desktop.
+static void WebFrame()
+{
+	int r;
+	try
+	{
+		MainLoopFrame();
+		return;
+	}
+	catch (const CExitEvent& exit)
+	{
+		r = exit.Reason();
+	}
+	catch (const std::exception& err)
+	{
+		I_ShowFatalError(err.what());
+		r = -1;
+	}
+	emscripten_cancel_main_loop();
+	GameShutdown(r);
+	EM_ASM({ if (Module.aoSair) Module.aoSair($0); }, r);
+}
+#endif
 

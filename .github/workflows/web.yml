@@ -1,0 +1,80 @@
+name: Versao web
+
+# Compila o jogo para o navegador (web/LEIAME.md) e publica um zip como
+# pre-release. So roda quando algo em web/ muda, ou a pedido, para economizar
+# minutos do GitHub Actions.
+on:
+  push:
+    paths:
+    - 'web/**'
+    - '.github/workflows/web.yml'
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Compilar
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq ninja-build
+        export GIT_DESCRIBE="raze-duke3d-${GITHUB_SHA::7}"
+        web/compilar.sh build-web
+
+    - name: Montar o pacote
+      run: |
+        mkdir -p pacote
+        cp -r build-web/site pacote/site
+        cp web/windows/JOGAR.bat web/windows/servidor.ps1 pacote/
+        cp web/LEIAME.md pacote/LEIAME.txt
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: raze-duke3d-web
+        path: pacote
+        retention-days: 7
+
+  publicar:
+    needs: compilar
+    runs-on: windows-2022
+    permissions:
+      contents: write  # para publicar o Release
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: raze-duke3d-web
+        path: pacote
+
+    - name: Conferir o servidor do JOGAR.bat
+      # Windows PowerShell 5.1, o mesmo que o JOGAR.bat chama.
+      shell: powershell
+      run: |
+        $p = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PWD\pacote\servidor.ps1", '-SemNavegador'
+        try {
+          $pagina = $null
+          foreach ($i in 1..20) {
+            try { $pagina = Invoke-WebRequest http://localhost:8017/ -UseBasicParsing; break } catch { Start-Sleep 1 }
+          }
+          if (-not $pagina -or $pagina.Content -notmatch 'canvas') { throw 'A pagina nao abriu' }
+          $wasm = Invoke-WebRequest http://localhost:8017/raze.wasm -UseBasicParsing
+          if ($wasm.Headers['Content-Type'] -ne 'application/wasm') { throw "Tipo errado: $($wasm.Headers['Content-Type'])" }
+          if ($wasm.RawContentLength -ne (Get-Item pacote\site\raze.wasm).Length) { throw 'raze.wasm incompleto' }
+          $fora = 0
+          try { Invoke-WebRequest 'http://localhost:8017/..%5Cservidor.ps1' -UseBasicParsing | Out-Null; $fora = 200 } catch { $fora = [int]$_.Exception.Response.StatusCode }
+          if ($fora -eq 200) { throw 'O servidor entregou um arquivo de fora da pasta site' }
+        }
+        finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+
+    - name: Publicar o Release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RAMO: ${{ github.ref_name }}
+      run: |
+        cd pacote && 7z a ../raze-duke3d-web.zip . > /dev/null && cd ..
+        gh release create "web-${GITHUB_RUN_NUMBER}" raze-duke3d-web.zip \
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+          --title "Versao web ${GITHUB_RUN_NUMBER} (${RAMO})" \
+          --notes "Extraia e abra o JOGAR.bat. Precisa do seu DUKE3D.GRP. Commit ${GITHUB_SHA}."

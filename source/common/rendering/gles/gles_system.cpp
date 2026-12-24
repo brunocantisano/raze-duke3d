@@ -3,6 +3,7 @@
 #include "gles_system.h"
 #include "tarray.h"
 #include "v_video.h"
+#include "buffers.h"
 #include "printf.h"
 
 CVAR(Bool, gles_use_mapped_buffer, false, 0);
@@ -135,7 +136,7 @@ namespace OpenGLESRenderer
 		glFenceSync = (PFNGLFENCESYNCPROC)LoadGLES2Proc("glFenceSync");
 		glClientWaitSync = (PFNGLCLIENTWAITSYNCPROC)LoadGLES2Proc("glClientWaitSync");
 		glDeleteSync = (PFNGLDELETESYNCPROC)LoadGLES2Proc("glDeleteSync");
-#else
+#elif !defined __EMSCRIPTEN__
 		static bool first = true;
 
 		if (first)
@@ -208,6 +209,15 @@ namespace OpenGLESRenderer
 			gles.npotAvailable = CheckExtension("GL_OES_texture_npot");
 			gles.depthClampAvailable = CheckExtension("GL_EXT_depth_clamp");
 			gles.anistropicFilterAvailable = CheckExtension("GL_EXT_texture_filter_anisotropic");
+#ifdef __EMSCRIPTEN__
+			// Always there in WebGL 2, so they are no longer listed as extensions.
+			gles.shaderVersionString = "300 es";
+			gles.depthStencilAvailable = true;
+			gles.npotAvailable = true;
+			gles.useMappedBuffers = false;
+			// The bone selector is an integer in the shader, so its value for meshes without bones must be one too.
+			glVertexAttribI4ui(VATTR_BONESELECTOR, 0, 0, 0, 0);
+#endif
 		}
 		else if (gles.glesMode == GLES_MODE_OGL2)
 		{
@@ -232,6 +242,19 @@ namespace OpenGLESRenderer
 			gles.anistropicFilterAvailable = true;
 		}
 		
+#ifndef __EMSCRIPTEN__
 		setGlVersion(glVersion);
+#endif
 	}
+
+#ifdef __EMSCRIPTEN__
+	FString ConvertToES300(FString code, bool vertex)
+	{
+		code.Substitute("texture2D(", "texture(");
+		code.Substitute("varying ", vertex ? "out " : "in ");
+		if (vertex) code.Substitute("attribute ", "in ");
+		else code.Substitute("gl_FragColor", "FragColor");
+		return code;
+	}
+#endif
 }

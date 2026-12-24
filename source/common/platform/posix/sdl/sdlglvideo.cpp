@@ -46,10 +46,14 @@
 
 #include "hardware.h"
 #include "gl_sysfb.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#else
 #include "gl_system.h"
 
 #include "gl_renderer.h"
 #include "gl_framebuffer.h"
+#endif
 #ifdef HAVE_GLES2
 #include "gles_framebuffer.h"
 #endif
@@ -163,6 +167,11 @@ namespace Priv
 			win_w = bounds->w * 8 / 10;
 			win_h = bounds->h * 8 / 10;
 		}
+#ifdef __EMSCRIPTEN__
+		// raze-duke3d: the page decides the size of the canvas.
+		win_w = EM_ASM_INT({ return Module.canvas.clientWidth; });
+		win_h = EM_ASM_INT({ return Module.canvas.clientHeight; });
+#endif
 
 		int xWindowPos = (win_x <= 0) ? SDL_WINDOWPOS_CENTERED_DISPLAY(vid_adapter) : win_x;
 		int yWindowPos = (win_y <= 0) ? SDL_WINDOWPOS_CENTERED_DISPLAY(vid_adapter) : win_y;
@@ -208,6 +217,14 @@ namespace Priv
 		if (gl_debug)
 			SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
 
+#ifdef __EMSCRIPTEN__
+		// WebGL 2 is OpenGL ES 3.0.
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+		SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
+		return;
+#endif
 		if (gl_es)
 		{
 			SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -423,12 +440,16 @@ DFrameBuffer *SDLVideo::CreateFrameBuffer ()
 
 	if (fb == nullptr)
 	{
+#ifdef __EMSCRIPTEN__
+		fb = new OpenGLESRenderer::OpenGLFrameBuffer(0, vid_fullscreen);
+#else
 #ifdef HAVE_GLES2
 		if (V_GetBackend() != 0)
 			fb = new OpenGLESRenderer::OpenGLFrameBuffer(0, vid_fullscreen);
 		else
 #endif
 			fb = new OpenGLRenderer::OpenGLFrameBuffer(0, vid_fullscreen);
+#endif
 	}
 
 	return fb;

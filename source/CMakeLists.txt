@@ -130,7 +130,10 @@ else()
 	endif()
 
 	# Non-Windows version also needs SDL except native OS X backend
-	if( NOT APPLE OR NOT OSX_COCOA_BACKEND )
+	if( EMSCRIPTEN )
+		set( CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -sUSE_SDL=2" )
+		set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -sUSE_SDL=2" )
+	elseif( NOT APPLE OR NOT OSX_COCOA_BACKEND )
 		find_package( SDL2 REQUIRED )
 		include_directories( SYSTEM "${SDL2_INCLUDE_DIR}" )
 		set( PROJECT_LIBRARIES ${PROJECT_LIBRARIES} "${SDL2_LIBRARY}" )
@@ -138,7 +141,10 @@ else()
 
 endif()
 
-if( NOT NO_OPENAL )
+if( EMSCRIPTEN )
+	# OpenAL do próprio Emscripten, por cima do Web Audio.
+	list( APPEND PROJECT_LIBRARIES openal )
+elseif( NOT NO_OPENAL )
 	if ( NOT DYN_OPENAL )	# DYN_OPENAL uses local copies of the headers.
 		find_package( OpenAL )
 		mark_as_advanced(CLEAR OPENAL_INCLUDE_DIR)
@@ -1312,6 +1318,11 @@ set( GAME_SOURCES
 set( GAME_NONPCH_SOURCES ${GAME_SOURCES} )
 list( REMOVE_ITEM GAME_NONPCH_SOURCES ${PCH_SOURCES} )
 
+if( EMSCRIPTEN )
+	# O navegador só tem WebGL: fica o renderizador GLES e sai o OpenGL de desktop.
+	list( FILTER GAME_SOURCES EXCLUDE REGEX "^common/rendering/gl(_load)?/.*\\.cpp$" )
+endif()
+
 add_executable( ${PROJECT_NAME} WIN32 MACOSX_BUNDLE ${GAME_SOURCES} )
 
 target_precompile_headers( ${PROJECT_NAME} PRIVATE g_pch.h )
@@ -1441,7 +1452,9 @@ if( MSVC )
 
 endif()
 
-if( NOT WIN32 AND NOT APPLE )
+if( EMSCRIPTEN )
+	include( ${CMAKE_SOURCE_DIR}/web/web.cmake )
+elseif( NOT WIN32 AND NOT APPLE )
 	FILE( WRITE ${CMAKE_CURRENT_BINARY_DIR}/link-make "if [ ! -e ${COMPILE_OUTPUT_DIRECTORY}/${PROJECT_NAME} ]; then ln -sf ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME} ${COMPILE_OUTPUT_DIRECTORY}/${PROJECT_NAME}; fi" )
 	add_custom_command( TARGET ${PROJECT_NAME} POST_BUILD
 		COMMAND chmod +x ${CMAKE_CURRENT_BINARY_DIR}/link-make

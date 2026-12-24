@@ -346,6 +346,14 @@ bool FGLRenderState::ApplyShader()
 		activeShader->cur->muLightRange.Set(range);
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (mBoneIndexBase >= 0)
+	{
+		GLRenderer->UploadBones();
+		activeShader->cur->muBoneIndexBase.Set(mBoneIndexBase);
+	}
+#endif
+
 	if (gles.glesMode >= GLES_MODE_OGL3)
 	{
 		// Upload bone data

@@ -570,6 +570,7 @@ void LanguageChanged(const char* lang)
 void I_StartupJoysticks();
 void I_ShutdownInput();
 int RunGame();
+int GameShutdown(int r);
 void System_MenuClosed();
 void System_MenuDim();
 
@@ -619,6 +620,10 @@ int GameMain()
 	try
 	{
 		r = RunGame();
+#ifdef __EMSCRIPTEN__
+		// raze-duke3d: the game now runs from the browser's frame callback, which calls GameShutdown.
+		return r;
+#endif
 	}
 	catch (const CExitEvent& exit)
 	{
@@ -631,6 +636,11 @@ int GameMain()
 		I_ShowFatalError(err.what());
 		r = -1;
 	}
+	return GameShutdown(r);
+}
+
+int GameShutdown(int r)
+{
 	//DeleteScreenJob();
 	if (gi)
 	{
@@ -1189,7 +1199,9 @@ int RunGame()
 	twod->Begin(screen->GetWidth(), screen->GetHeight());
 	twod->End();
 	UpdateJoystickMenu(NULL);
+#ifndef __EMSCRIPTEN__	// raze-duke3d: comes with the desktop OpenGL renderer.
 	UpdateVRModes();
+#endif
 
 	setVideoMode();
 

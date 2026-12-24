@@ -73,6 +73,12 @@ public:
 	void DrawPresentTexture(const IntRect &box, bool applyGamma);
 	void Flush();
 	void BeginFrame();
+#ifdef __EMSCRIPTEN__
+	void UploadBones();
+	unsigned int mBoneTexture = 0;
+	const void* mBoneSource = nullptr;
+	int mBonesUploaded = 0;
+#endif
 
 	bool StartOffscreen();
 	void EndOffscreen();

@@ -244,6 +244,15 @@ endif()
 option (HAVE_VULKAN "Enable Vulkan support" ON)
 option (HAVE_GLES2 "Enable GLES2 support" ON)
 
+# raze-duke3d: build para o navegador (ver web/LEIAME.md).
+if( EMSCRIPTEN )
+	set( HAVE_VULKAN OFF )
+	set( HAVE_VM_JIT OFF )
+	set( WEB_FLAGS "-fwasm-exceptions" )
+	set( CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${WEB_FLAGS}" )
+	set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${WEB_FLAGS}" )
+endif()
+
 # no, we're not using external asmjit for now, we made too many modifications to our's.
 # if the asmjit author uses our changes then we'll update this.
 
@@ -350,7 +359,7 @@ else()
 			# If we're compiling with a custom GCC on the Mac (which we know since g++-4.2 doesn't support C++11) statically link libgcc.
 			set( ALL_C_FLAGS "-static-libgcc" )
 		endif()
-	elseif( NOT MINGW AND NOT HAIKU )
+	elseif( NOT MINGW AND NOT HAIKU AND NOT EMSCRIPTEN )
 		# Generic GCC/Clang requires position independent executable to be enabled explicitly
 		set( ALL_C_FLAGS "${ALL_C_FLAGS} -fPIE" )
 		set( CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -pie" )
@@ -454,6 +463,10 @@ add_subdirectory( libraries/miniz )
 
 # raze-duke3d: busca dos personagens no MongoDB e no S3 ao abrir o jogo.
 option( PERSONAGENS_ONLINE "Fetch the characters from MongoDB and S3 at startup" ON )
+if( EMSCRIPTEN )
+	# No navegador quem busca os personagens é a página (web/pagina/jogo.js).
+	set( PERSONAGENS_ONLINE OFF )
+endif()
 if( PERSONAGENS_ONLINE AND NOT WIN32 )
 	find_package( OpenSSL )
 	if( NOT OPENSSL_FOUND )

@@ -123,6 +123,10 @@ void OpenGLFrameBuffer::InitializeState()
 
 	mPipelineNbr = gl_pipeline_depth == 0? min(4, HW_MAX_PIPELINE_BUFFERS) : clamp(*gl_pipeline_depth, 1, HW_MAX_PIPELINE_BUFFERS);
 	mPipelineType = 1;
+#ifdef __EMSCRIPTEN__
+	// Two, so that the bone buffer changes every frame. More would only waste memory without mapped buffers.
+	mPipelineNbr = 2;
+#endif
 
 	InitGLES();
 
@@ -181,6 +185,23 @@ void OpenGLFrameBuffer::Update()
 	Super::Update();
 }
 
+static void ReadPixelsRGB(int x, int y, int width, int height, uint8_t* dest)
+{
+#ifdef __EMSCRIPTEN__
+	// raze-duke3d: WebGL only guarantees RGBA here.
+	TArray<uint8_t> rgba(width * height * 4, true);
+	glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.Data());
+	for (int i = 0; i < width * height; i++)
+	{
+		dest[i * 3] = rgba[i * 4];
+		dest[i * 3 + 1] = rgba[i * 4 + 1];
+		dest[i * 3 + 2] = rgba[i * 4 + 2];
+	}
+#else
+	glReadPixels(x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, dest);
+#endif
+}
+
 void OpenGLFrameBuffer::CopyScreenToBuffer(int width, int height, uint8_t* scr)
 {
 	IntRect bounds;
@@ -192,7 +213,7 @@ void OpenGLFrameBuffer::CopyScreenToBuffer(int width, int height, uint8_t* scr)
 
 	// strictly speaking not needed as the glReadPixels should block until the scene is rendered, but this is to safeguard against shitty drivers
 	glFinish();
-	glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, scr);
+	ReadPixelsRGB(0, 0, width, height, scr);
 }
 
 //===========================================================================
@@ -392,7 +413,7 @@ TArray<uint8_t> OpenGLFrameBuffer::GetScreenshotBuffer(int &pitch, ESSType &colo
 	TArray<uint8_t> pixels;
 	pixels.Resize(viewport.width * viewport.height * 3);
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
-	glReadPixels(viewport.left, viewport.top, viewport.width, viewport.height, GL_RGB, GL_UNSIGNED_BYTE, &pixels[0]);
+	ReadPixelsRGB(viewport.left, viewport.top, viewport.width, viewport.height, &pixels[0]);
 	glPixelStorei(GL_PACK_ALIGNMENT, 4);
 
 	// Copy to screenshot buffer:

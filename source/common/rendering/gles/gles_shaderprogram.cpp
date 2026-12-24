@@ -21,6 +21,7 @@
 
 #include "gles_system.h"
 #include "v_video.h"
+#include "buffers.h"
 #include "hw_cvars.h"
 #include "gles_shaderprogram.h"
 #include "hw_shaderpatcher.h"
@@ -148,6 +149,8 @@ void FShaderProgram::Link(const char *name)
 		CompileShader(Vertex);
 		CompileShader(Fragment);
 
+		glBindAttribLocation(mProgram, VATTR_VERTEX, "PositionInProjection");
+		glBindAttribLocation(mProgram, VATTR_TEXCOORD, "UV");
 		glLinkProgram(mProgram);
 
 		GLint status = 0;
@@ -242,6 +245,10 @@ FString FShaderProgram::PatchShader(ShaderType type, const FString &code, const 
 	patchedCode += GetGLSLPrecision();
 
 
+#ifdef __EMSCRIPTEN__
+	if (type == Fragment) patchedCode << "out vec4 FragColor;\n";
+#endif
+
 	if (defines)
 		patchedCode << defines;
 
@@ -255,6 +262,9 @@ FString FShaderProgram::PatchShader(ShaderType type, const FString &code, const 
 		patchedCode = RemoveSamplerBindings(patchedCode, samplerstobind);
 	}
 
+#ifdef __EMSCRIPTEN__
+	patchedCode = ConvertToES300(patchedCode, type == Vertex);
+#endif
 	return patchedCode;
 }
 
